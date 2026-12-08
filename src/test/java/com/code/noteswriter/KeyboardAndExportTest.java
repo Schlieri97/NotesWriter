@@ -1479,7 +1479,7 @@ class KeyboardAndExportTest {
     @Test
     void allRepeatVariantsMoveAcrossPagesAndSupportUndoRedo() throws Exception {
         onFx(() -> {
-            for (String art : List.of("EINZELSTRICH", "DOPPELSTRICH", "GESTRICHELT", "ANFANG", "ENDE")) {
+            for (String art : List.of("EINZELSTRICH", "DOPPELSTRICH", "GESTRICHELT", "ANFANG", "MITTE", "ENDE")) {
                 call("clearAllPagesBeforeOverwrite");
                 tap(KeyCode.D);
                 call("appendSerializedToken", "WIEDERHOLUNG|" + art);
@@ -1555,7 +1555,7 @@ class KeyboardAndExportTest {
     @Test
     void repeatFingeringCannotSelectTheRepeatAndItsBarsRemainSelectable() throws Exception {
         onFx(() -> {
-            for (String art : List.of("ANFANG", "ENDE")) {
+            for (String art : List.of("ANFANG", "MITTE", "ENDE")) {
                 call("clearAllPagesBeforeOverwrite");
                 call("appendSerializedToken", "WIEDERHOLUNG|" + art);
                 tap(KeyCode.E);
@@ -1660,9 +1660,9 @@ class KeyboardAndExportTest {
     @Test
     void rectangleOverFingeringsDoesNotSelectRepeatOverhang() throws Exception {
         onFx(() -> {
-            for (String art : List.of("ANFANG", "ENDE")) {
+            for (String art : List.of("ANFANG", "MITTE", "ENDE")) {
                 call("clearAllPagesBeforeOverwrite");
-                if (art.equals("ANFANG")) {
+                if (!art.equals("ENDE")) {
                     call("appendSerializedToken", "WIEDERHOLUNG|" + art);
                 }
                 tap(KeyCode.D);
@@ -1689,7 +1689,7 @@ class KeyboardAndExportTest {
     @Test
     void partiallyCoveredRepeatStrokesAreSelected() throws Exception {
         onFx(() -> {
-            for (String art : List.of("ANFANG", "ENDE", "EINZELSTRICH", "DOPPELSTRICH", "GESTRICHELT")) {
+            for (String art : List.of("ANFANG", "MITTE", "ENDE", "EINZELSTRICH", "DOPPELSTRICH", "GESTRICHELT")) {
                 call("clearAllPagesBeforeOverwrite");
                 call("appendSerializedToken", "WIEDERHOLUNG|" + art);
                 root.layout();
@@ -1756,6 +1756,305 @@ class KeyboardAndExportTest {
         });
     }
 
+    @Test
+    void freeTextKeepsGrabPointDuringRepeatedScaledDrags() throws Exception {
+        onFx(() -> {
+            call("addTextAnnotation", "Verschieben", new javafx.geometry.Point2D(100, 160));
+            Pane overlay = (Pane) root.lookup("#annotationOverlay");
+            Text text = (Text) overlay.getChildren().stream().filter(Text.class::isInstance).findFirst().orElseThrow();
+            for (int attempt = 0; attempt < 2; attempt++) {
+                double x = text.getLayoutX();
+                double y = text.getLayoutY();
+                var start = overlay.localToScene(x + 24, y - 5);
+                var end = overlay.localToScene(x + 74, y + 25);
+                text.getOnMousePressed().handle(dragEvent(text, MouseEvent.MOUSE_PRESSED, start));
+                assertEquals(x, text.getLayoutX());
+                assertEquals(0, text.getTranslateX());
+                text.getOnMouseDragged().handle(dragEvent(text, MouseEvent.MOUSE_DRAGGED, end));
+                assertEquals(x + 50, text.getLayoutX(), 0.001);
+                assertEquals(y + 30, text.getLayoutY(), 0.001);
+                text.getOnMouseReleased().handle(dragEvent(text, MouseEvent.MOUSE_RELEASED, end));
+                assertEquals(x + 50, text.getLayoutX(), 0.001);
+                assertEquals(0, text.getTranslateX());
+            }
+            tap(KeyCode.Z, false, true, false);
+            Text restored = (Text) overlay.getChildren().stream().filter(Text.class::isInstance).findFirst().orElseThrow();
+            assertEquals(150, restored.getLayoutX(), 0.001);
+        });
+    }
+
+    private static MouseEvent dragEvent(Node target, javafx.event.EventType<MouseEvent> type, javafx.geometry.Point2D point) {
+        return new MouseEvent(type, point.getX(), point.getY(), point.getX(), point.getY(), MouseButton.PRIMARY, 1,
+                false, false, false, false, type != MouseEvent.MOUSE_RELEASED, false, false, false, false, true,
+                new PickResult(target, 1, 1));
+    }
+
+    @Test
+    void positionedFilesKeepGapsPagesSlursAndLegacyFilesStillLoad() throws Exception {
+        onFx(() -> {
+            String positioned = "Seite1;POSITION|7|35\nSeite1;D|LANG\nSeite1;POSITION|8|35\nSeite1;E|NORMAL\n"
+                    + "Seite1;BOGEN|7,35;8,35\nSeite2;POSITION|4|69\nSeite2;F|KURZ\nAktiveSeite;Seite2\n";
+            assertEquals(true, call("loadDocument", new java.io.BufferedReader(new java.io.StringReader(positioned)), false));
+            assertPosition(slot(controller.Gridpane1, "D|LANG"), 7, 35);
+            assertPosition(slot(controller.Gridpane2, "F|KURZ"), 4, 69);
+            StringWriter buffer = new StringWriter();
+            BufferedWriter writer = new BufferedWriter(buffer);
+            call("writePositionedGridTokens", writer, "Seite1", controller.Gridpane1);
+            call("writePositionedGridTokens", writer, "Seite2", controller.Gridpane2);
+            call("writeAnnotations", writer, "Seite1", controller.Gridpane1);
+            writer.flush();
+            call("loadDocument", new java.io.BufferedReader(new java.io.StringReader(buffer.toString())), false);
+            assertPosition(slot(controller.Gridpane1, "E|NORMAL"), 8, 35);
+            assertPosition(slot(controller.Gridpane2, "F|KURZ"), 4, 69);
+            StringWriter annotations = new StringWriter();
+            BufferedWriter annotationsWriter = new BufferedWriter(annotations);
+            call("writeAnnotations", annotationsWriter, "Seite1", controller.Gridpane1);
+            annotationsWriter.flush();
+            assertTrue(annotations.toString().contains("BOGEN|7,35;8,35"));
+            call("loadDocument", new java.io.BufferedReader(new java.io.StringReader("Seite1;D\nSeite2;E|LANG\n")), false);
+            assertPosition(slot(controller.Gridpane1, "D|NORMAL"), 0, 1);
+            assertPosition(slot(controller.Gridpane2, "E|LANG"), 0, 1);
+        });
+    }
+
+    @Test
+    void appendRemapsPositionedSlursAndRejectsOverflowAtomically() throws Exception {
+        onFx(() -> {
+            tap(KeyCode.G, false, false, false);
+            String data = "Seite1;POSITION|10|35\nSeite1;D|NORMAL\nSeite1;POSITION|11|35\nSeite1;E|NORMAL\nSeite1;BOGEN|10,35;11,35\n";
+            assertEquals(true, call("loadDocument", new java.io.BufferedReader(new java.io.StringReader(data)), true));
+            assertPosition(slot(controller.Gridpane1, "D|NORMAL"), 1, 1);
+            StringWriter buffer = new StringWriter();
+            BufferedWriter writer = new BufferedWriter(buffer);
+            call("writeAnnotations", writer, "Seite1", controller.Gridpane1);
+            writer.flush();
+            assertTrue(buffer.toString().contains("BOGEN|1,1;2,1"));
+            call("restoreSpecialToken", "POSITION|40|103");
+            var before = tokens(controller.Gridpane1);
+            assertEquals(false, call("loadDocument", new java.io.BufferedReader(new java.io.StringReader(data)), true));
+            assertEquals(before, tokens(controller.Gridpane1));
+            assertTrue(((Label) root.lookup("#keyboardStatus")).getText().contains("nichts hinzugefügt"));
+        });
+    }
+
+    @Test
+    void selectedBlockCopiesNotesRepeatsEmptySpaceAndSlursAcrossPagesAsOneUndoStep() throws Exception {
+        onFx(() -> {
+            Stage window = new Stage();
+            window.setScene(root.getScene());
+            window.show();
+            try {
+                tap(KeyCode.D, false, false, false);
+                tap(KeyCode.E, false, false, false);
+                call("addEmptyBlock", 3);
+                call("restoreSpecialToken", "WIEDERHOLUNG|ANFANG");
+                call("restoreSpecialToken", "BOGEN|0,1;1,1");
+                call("setSelectedNotes", List.of(slot(controller.Gridpane1, "D|NORMAL"),
+                        slot(controller.Gridpane1, "E|NORMAL"), slot(controller.Gridpane1, "WIEDERHOLUNG|ANFANG")));
+                Pane guides = (Pane) root.lookup("#emptyBlockOverlay");
+                call("addEmptyBlockToSelection", guides.getChildren().getFirst());
+                tap(KeyCode.C, false, true, false);
+                assertEquals(4, tokens(controller.Gridpane1).size());
+                assertEquals(true, call("hasCopiedBlock"), "Clipboard formats: " + javafx.scene.input.Clipboard.getSystemClipboard().getContentTypes()
+                        + " / " + ((Label) root.lookup("#keyboardStatus")).getText());
+                controller.rightPageButton.fire();
+                tap(KeyCode.V, false, true, false);
+                assertEquals(tokens(controller.Gridpane1), tokens(controller.Gridpane2));
+                StringWriter buffer = new StringWriter();
+                BufferedWriter writer = new BufferedWriter(buffer);
+                call("writeAnnotations", writer, "Seite2", controller.Gridpane2);
+                writer.flush();
+                assertTrue(buffer.toString().contains("BOGEN|0,1;1,1"));
+                tap(KeyCode.Z, false, true, false);
+                assertTrue(tokens(controller.Gridpane2).isEmpty());
+                assertEquals(4, tokens(controller.Gridpane1).size());
+                call("restoreSpecialToken", "POSITION|40|103");
+                tap(KeyCode.V, false, true, false);
+                assertTrue(tokens(controller.Gridpane2).isEmpty());
+                assertTrue(((Label) root.lookup("#keyboardStatus")).getText().contains("reicht der Platz"));
+                for (javafx.stage.Window dialog : List.copyOf(javafx.stage.Window.getWindows())) {
+                    if (dialog != window) dialog.hide();
+                }
+            } finally {
+                javafx.scene.input.Clipboard.getSystemClipboard().clear();
+                window.close();
+            }
+        });
+    }
+
+    @Test
+    void numpadCanRepeatedlyResizeHoveredEmptyBlock() throws Exception {
+        onFx(() -> {
+            call("addEmptyBlock", 5);
+            Pane guides = (Pane) root.lookup("#emptyBlockOverlay");
+            Label guide = (Label) guides.getChildren().getFirst();
+            guide.getOnMouseEntered().handle(new MouseEvent(MouseEvent.MOUSE_ENTERED, 1, 1, 1, 1,
+                    MouseButton.NONE, 0, false, false, false, false, false, false, false, false, false, true,
+                    new PickResult(guide, 1, 1)));
+            tap(KeyCode.ADD, false, false, false);
+            tap(KeyCode.ADD, false, false, false);
+            assertEquals(7, call("emptyBlockSize", slot(controller.Gridpane1, "LEERBLOCK")));
+            tap(KeyCode.SUBTRACT, false, false, false);
+            assertEquals(6, call("emptyBlockSize", slot(controller.Gridpane1, "LEERBLOCK")));
+            tap(KeyCode.PLUS, false, false, false);
+            assertEquals(7, call("emptyBlockSize", slot(controller.Gridpane1, "LEERBLOCK")));
+            tap(KeyCode.MINUS, false, false, false);
+            assertEquals(6, call("emptyBlockSize", slot(controller.Gridpane1, "LEERBLOCK")));
+            guide = (Label) guides.getChildren().getFirst();
+            assertTrue(guide.getTooltip().getText().contains("Tastatur + / −"));
+        });
+    }
+
+    @Test
+    void microphoneSettingsAreCollapsedAndPrintPageHasSquareCorners() throws Exception {
+        onFx(() -> {
+            TitledPane settings = (TitledPane) root.lookupAll(".titled-pane").stream()
+                    .filter(node -> node instanceof TitledPane pane && pane.getText().equals("Mikrofoneinstellungen"))
+                    .findFirst().orElseThrow();
+            assertFalse(settings.isExpanded());
+            WritableImage image = (WritableImage) call("snapshotPageForPrint");
+            Color corner = image.getPixelReader().getColor(1, 1);
+            assertEquals(1, corner.getRed(), 0.01);
+            assertEquals(1, corner.getGreen(), 0.01);
+            assertEquals(1, corner.getBlue(), 0.01);
+        });
+    }
+
+    @Test
+    void saveAddsSzExtensionWithoutDuplicatingExistingSuffix() throws Exception {
+        onFx(() -> {
+            assertEquals("Marsch.sz", ((java.io.File) call("withSzExtension", new java.io.File("Marsch"))).getName());
+            assertEquals("Marsch.SZ", ((java.io.File) call("withSzExtension", new java.io.File("Marsch.SZ"))).getName());
+        });
+    }
+
+    @Test
+    void fullPageInsertionReportsFailureAndDoesNotMutateDocument() throws Exception {
+        onFx(() -> {
+            call("restoreSpecialToken", "POSITION|40|103");
+            tap(KeyCode.D, false, false, false);
+            assertEquals(1, tokens(controller.Gridpane1).size());
+            mouseClick(controller.E);
+            assertEquals(1, tokens(controller.Gridpane1).size());
+            assertTrue(((Label) root.lookup("#keyboardStatus")).getText().contains("voll"));
+        });
+    }
+
+    @Test
+    void leftMarchHeadingSuppliesSafeSaveAndPrintName() throws Exception {
+        onFx(() -> {
+            TextField left = (TextField) root.lookup("#leftMarchText");
+            ((TextField) root.lookup("#rightMarchText")).setText("Anderer Marsch");
+            left.setText("  Schützenmarsch 2026  ");
+            assertEquals("Schützenmarsch 2026", call("documentFileBaseName"));
+            TextField letter = (TextField) root.lookup("#leftCircleText");
+            ((TextField) root.lookup("#rightCircleText")).setText("B");
+            letter.setText(" A ");
+            assertEquals("Schützenmarsch 2026 - A", call("documentFileBaseName"));
+            assertEquals("Schützenmarsch 2026 - A.sz", ((java.io.File) call("withSzExtension",
+                    new java.io.File((String) call("documentFileBaseName")))).getName());
+            letter.setText(" ");
+            assertEquals("Schützenmarsch 2026", call("documentFileBaseName"));
+            letter.clear();
+            left.setText("Marsch: A/B\\C? *\"<>|. ");
+            String result = (String) call("documentFileBaseName");
+            assertEquals("Marsch_ A_B_C_ _____", result);
+            assertEquals("Marsch: A/B\\C? *\"<>|. ", left.getText());
+            left.setText("   ... ");
+            assertEquals("Notenschrift", call("documentFileBaseName"));
+            left.setText("CON");
+            assertEquals("_CON", call("documentFileBaseName"));
+        });
+    }
+
+    @Test
+    void repeatMenuPicturesShowReferenceShapesAndDashedLineUsesEvenStrokes() throws Exception {
+        onFx(() -> {
+            Class<?> type = Class.forName("com.code.noteswriter.Controller$Wiederholungsart");
+            var sheet = new java.awt.image.BufferedImage(420, 108, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            var graphics = sheet.createGraphics();
+            graphics.setColor(java.awt.Color.WHITE);
+            graphics.fillRect(0, 0, sheet.getWidth(), sheet.getHeight());
+            graphics.setColor(java.awt.Color.BLACK);
+            int x = 0;
+            for (String kind : List.of("ANFANG", "MITTE", "ENDE", "EINZELSTRICH", "GESTRICHELT", "DOPPELSTRICH")) {
+                Object variant = java.util.Arrays.stream(type.getEnumConstants())
+                        .filter(value -> value.toString().equals(kind)).findFirst().orElseThrow();
+                var item = (javafx.scene.control.MenuItem) call("repeatMenuItem", kind, variant);
+                assertNotNull(item.getOnAction());
+                var image = ((javafx.scene.image.ImageView) item.getGraphic()).getImage();
+                var pixels = image.getPixelReader();
+                boolean leftCap = pixels.getColor(12, 8).getBrightness() < 0.3;
+                boolean rightCap = pixels.getColor(44, 8).getBrightness() < 0.3;
+                assertEquals(kind.equals("MITTE") || kind.equals("ENDE"), leftCap, kind);
+                assertEquals(kind.equals("MITTE") || kind.equals("ANFANG"), rightCap, kind);
+                var picture = new java.awt.image.BufferedImage((int) image.getWidth(), (int) image.getHeight(),
+                        java.awt.image.BufferedImage.TYPE_INT_RGB);
+                for (int row = 0; row < image.getHeight(); row++) {
+                    for (int col = 0; col < image.getWidth(); col++) picture.setRGB(col, row, pixels.getArgb(col, row));
+                }
+                graphics.drawImage(picture, x + 7, 0, null);
+                graphics.drawString(kind, x + 2, 94);
+                x += 70;
+            }
+            graphics.dispose();
+            javax.imageio.ImageIO.write(sheet, "png", new java.io.File("target/repeat-previews.png"));
+            call("appendSerializedToken", "WIEDERHOLUNG|MITTE");
+            StackPane middle = slot(controller.Gridpane1, "WIEDERHOLUNG|MITTE");
+            List<Node> lines = new ArrayList<>();
+            call("collectRepeatLines", middle, lines);
+            assertEquals(3, lines.size());
+            call("appendSerializedToken", "WIEDERHOLUNG|GESTRICHELT");
+            StackPane dashed = slot(controller.Gridpane1, "WIEDERHOLUNG|GESTRICHELT");
+            Line bar = (Line) dashed.getChildren().stream().filter(Line.class::isInstance).findFirst().orElseThrow();
+            assertEquals(List.of(6.0, 6.0), bar.getStrokeDashArray());
+            assertEquals(javafx.scene.shape.StrokeLineCap.BUTT, bar.getStrokeLineCap());
+            assertEquals(2, bar.getStrokeWidth());
+        });
+    }
+
+    @Test
+    void plainDoubleAndDashedBarsAlignWithCirclesAndExtendAboveThem() throws Exception {
+        onFx(() -> {
+            for (String kind : List.of("EINZELSTRICH", "DOPPELSTRICH", "GESTRICHELT")) {
+                call("appendSerializedToken", "WIEDERHOLUNG|" + kind);
+            }
+            root.applyCss();
+            root.layout();
+            for (String kind : List.of("EINZELSTRICH", "DOPPELSTRICH", "GESTRICHELT")) {
+                StackPane marker = slot(controller.Gridpane1, "WIEDERHOLUNG|" + kind);
+                Pane fingering = (Pane) marker.getChildren().getFirst();
+                var circle = (javafx.scene.shape.Ellipse) fingering.getChildren().getFirst();
+                double center = marker.sceneToLocal(circle.localToScene(circle.getCenterX(), circle.getCenterY())).getX();
+                var bars = marker.getChildren().stream().filter(Line.class::isInstance).map(Line.class::cast).toList();
+                assertEquals(kind.equals("DOPPELSTRICH") ? 2 : 1, bars.size());
+                for (int i = 0; i < bars.size(); i++) {
+                    Line bar = bars.get(i);
+                    var start = marker.sceneToLocal(bar.localToScene(bar.getStartX(), bar.getStartY()));
+                    var end = marker.sceneToLocal(bar.localToScene(bar.getEndX(), bar.getEndY()));
+                    assertEquals(center + (bars.size() == 1 ? 0 : (i == 0 ? -3 : 3)), start.getX(), 0.001, kind);
+                    assertEquals(-8, start.getY(), 0.001, kind);
+                    assertEquals(85, end.getY(), 0.001, kind);
+                }
+            }
+        });
+    }
+
+    @Test
+    void allNoteButtonsDisplayLoadedPictures() throws Exception {
+        onFx(() -> {
+            for (String id : List.of("Cis_Des", "D", "Dis_Es", "E", "F", "F_1", "Fis_Ges", "G",
+                    "Gis_As", "A", "Ais_B", "H", "C1", "Cis_Des1", "D1", "Dis_Es1", "E1",
+                    "Fis_Ges1", "F1", "G1", "Gis_As1", "A1")) {
+                Button button = (Button) root.lookup("#" + id);
+                assertInstanceOf(javafx.scene.image.ImageView.class, button.getGraphic(), id);
+                var picture = ((javafx.scene.image.ImageView) button.getGraphic()).getImage();
+                assertFalse(picture.isError(), id);
+                assertTrue(picture.getWidth() > 0 && picture.getHeight() > 0, id);
+            }
+        });
+    }
+
     private static void mouseClick(Node target) {
         mouseClick(target, MouseButton.PRIMARY);
     }
@@ -1798,6 +2097,15 @@ class KeyboardAndExportTest {
     private Object call(String name, Object... arguments) throws Exception {
         for (Method method : Controller.class.getDeclaredMethods()) {
             if (method.getName().equals(name) && method.getParameterCount() == arguments.length) {
+                boolean compatible = true;
+                Class<?>[] types = method.getParameterTypes();
+                for (int i = 0; i < arguments.length; i++) {
+                    if (!types[i].isPrimitive() && arguments[i] != null && !types[i].isInstance(arguments[i])) {
+                        compatible = false;
+                        break;
+                    }
+                }
+                if (!compatible) continue;
                 method.setAccessible(true);
                 return method.invoke(controller, arguments);
             }

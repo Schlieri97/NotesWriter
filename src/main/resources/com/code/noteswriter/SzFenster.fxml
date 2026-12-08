@@ -37,7 +37,7 @@
                 <StackPane fx:id="pageCanvas"
                            minWidth="1290.0" prefWidth="1290.0" maxWidth="1290.0"
                            minHeight="910.0" prefHeight="910.0" maxHeight="910.0"
-                           style="-fx-background-color: white; -fx-border-color: #D7E1EC; -fx-border-width: 1px; -fx-border-radius: 12px; -fx-background-radius: 12px;">
+                           style="-fx-background-color: white; -fx-border-color: #D7E1EC; -fx-border-width: 1px; -fx-border-radius: 0; -fx-background-radius: 0;">
                     <Pane minWidth="1290.0" prefWidth="1290.0" maxWidth="1290.0"
                           minHeight="910.0" prefHeight="910.0" maxHeight="910.0">
                         <!-- Die Kreise gehören zur Seite und nicht zu einem skalierten Hintergrundbild. -->
@@ -182,7 +182,7 @@
                     </FlowPane>
                     <Button fx:id="emptyBlockButton" text="Leerer Notenblock"
                             onAction="#handleEmptyBlockAction" />
-                    <Label text="Fügt 41 freie Notenplätze ein. Am Leerblock mit −/+ oder per Rechtsklick anpassen. Die Markierung ist nur im Editor sichtbar und wird nicht gedruckt."
+                    <Label text="Fügt 41 freie Notenplätze ein. Auf den Leerblock zeigen und mit Tastatur +/− (auch Numpad) anpassen; weitere Größen per Rechtsklick. Die Markierung ist nur im Editor sichtbar und wird nicht gedruckt."
                            wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #607D8B;" />
                     <Separator />
                     <HBox spacing="8.0">
@@ -200,6 +200,9 @@
                     <Separator />
                     <VBox spacing="7.0" style="-fx-padding: 10; -fx-background-color: #E6F4EE; -fx-background-radius: 8; -fx-text-base-color: #000000; -fx-text-background-color: #000000; -fx-text-inner-color: #000000;">
                         <Label text="Notenmikrofon" style="-fx-font-weight: bold; -fx-text-fill: #000000;" />
+                        <TitledPane text="Mikrofoneinstellungen" expanded="false" animated="false">
+                          <content>
+                            <VBox spacing="7.0">
                         <ComboBox fx:id="microphoneDevice" maxWidth="Infinity" style="-fx-text-base-color: #000000; -fx-text-background-color: #000000;" />
                         <ComboBox fx:id="microphoneInstrument" maxWidth="Infinity" style="-fx-text-base-color: #000000; -fx-text-background-color: #000000;" />
                         <HBox spacing="8.0" alignment="CENTER_LEFT">
@@ -214,6 +217,9 @@
                                wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #000000;" />
                         <Label text="Empfindlichkeit: links empfindlicher, rechts weniger" wrapText="true" style="-fx-text-fill: #000000;" />
                         <Slider fx:id="microphoneThreshold" min="-60" max="-20" value="-40" />
+                            </VBox>
+                          </content>
+                        </TitledPane>
                         <Button fx:id="microphoneButton" text="Mikrofon starten" onAction="#handleMicrophoneAction" style="-fx-text-fill: #000000;" />
                         <Label fx:id="microphoneStatus" text="Mikrofon aus. Es werden keine Tondateien gespeichert." wrapText="true" minHeight="40.0" style="-fx-text-fill: #000000;" />
                         <Label text="Einzeltöne kurz halten. Gleicher Ton erneut: dazwischen kurz pausieren. Einfügen auf der aktiven Seite, ohne automatische Notenlängen."
@@ -228,6 +234,6 @@
             </content>
         </ScrollPane>
     </HBox>
-    <Label fx:id="versionLabel" text="Version 1" AnchorPane.topAnchor="5.0" AnchorPane.rightAnchor="18.0"
+    <Label fx:id="versionLabel" text="Version 1.0.1" AnchorPane.topAnchor="5.0" AnchorPane.rightAnchor="18.0"
            style="-fx-text-fill: #607D8B; -fx-font-size: 11px; -fx-font-weight: bold;" />
 </AnchorPane>

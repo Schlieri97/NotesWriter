@@ -13,8 +13,9 @@ https://github.com/user-attachments/assets/9d980379-5ff9-4c12-b3c6-ab471a30ced9
 
 ## Notenmikrofon
 
-Im Bereich **Noten einfügen → Notenmikrofon** das Mikrofon und
-das Instrument wählen, danach **Mikrofon starten** drücken.
+Im Bereich **Noten einfügen → Notenmikrofon** die **Mikrofoneinstellungen**
+aufklappen, Mikrofon und Instrument wählen, danach **Mikrofon starten** drücken.
+Start, Stopp und Status bleiben auch bei eingeklappten Einstellungen sichtbar.
 Voreingestellt ist **Ces-Querflöte (Halbton tiefer)**: Zur gehörten Tonhöhe wird
 ein Halbton addiert, um den notierten Ton zu erhalten. Zusätzlich stehen C-Querflöte,
 C-Piccolo und die höher klingende Ces-Sopranflöte zur Auswahl. Letztere wird
@@ -58,6 +59,34 @@ Bei Piccolo wird der gehörte Ton zuvor um eine Oktave nach unten versetzt.
 Außerhalb dieses Bereichs wird keine Note eingefügt; insbesondere fehlt im
 bisherigen Griffmodell ein tiefes C4. Die Alternative F_1 wird nicht automatisch
 gewählt, da sich verschiedene Griffe derselben Tonhöhe akustisch nicht unterscheiden lassen.
+
+---
+
+## Speichern und Blöcke bearbeiten
+
+Notenschriften werden mit der Endung **.sz** gespeichert. Der **linke Marschname**
+dient zusammen mit dem Buchstaben im linken Kreis (falls vorhanden) als
+vorgeschlagener Dateiname und als Name des Druckauftrags beim PDF-Druck,
+zum Beispiel **Schützenmarsch - A.sz**.
+Ohne Marschnamen wird „Notenschrift“ verwendet. Das Dateiformat bewahrt
+linke/rechte Seite, genaue Rasterpositionen, Bögen, Freitext und Kopfzeilen.
+Ältere Dateien lassen sich weiterhin über **Laden → Alle Dateien** öffnen,
+auch wenn sie keine Dateiendung haben. **Noten hinzufügen** hängt die Noten an;
+bei Platzmangel wird der gesamte Vorgang mit einer Meldung abgebrochen.
+
+Mit gedrückter Maustaste einen Auswahlrahmen um einen Block ziehen. Anschließend
+**Rechtsklick → Block kopieren** oder **Strg+C** verwenden. **Strg+V** fügt den
+Block am Ende der aktiven Seite ein. Notenvarianten, Wiederholungen, ausgewählte
+Pausen und Leerblöcke werden mitkopiert; Bögen werden übernommen, wenn alle
+zugehörigen Noten ausgewählt sind. Ein Einfügen lässt sich als ein Schritt rückgängig machen.
+In Textfeldern gelten weiterhin die normalen Kopier- und Einfügetasten.
+
+Auf einen Leerblock zeigen oder ihn markieren und mit **+ / − auf der Tastatur (auch Numpad)** seine Größe
+ändern. Unter **Wiederholungen** zeigen Vorschaubilder die verfügbaren Zeichen, darunter
+den zweiten Wiederholungsteil als **T**. Anfang, T und Ende rahmen Marschteile ein;
+der gestrichelte Strich hat gleichmäßige, klar getrennte Segmente.
+
+Der PDF-/Papierdruck verwendet eine rechteckige A4-Seite ohne runde Ecken.
 
 ---
 

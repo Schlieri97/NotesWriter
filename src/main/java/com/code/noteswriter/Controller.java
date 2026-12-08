@@ -233,6 +233,11 @@ public class Controller {
     private DocumentSnapshot savedDocumentSnapshot;
     private boolean historySuspended;
     private boolean draggingTextHistoryRecorded;
+    private StackPane hoveredEmptyBlock;
+    private Alert insertionAlert;
+    private static final DataFormat BLOCK_CLIPBOARD = new DataFormat("application/x-noteswriter-block-v1");
+    private record CopiedText(String value, double x, double y, int size) { }
+    private record CopiedBlock(List<String> tokens, List<List<Integer>> slurs, List<CopiedText> texts) { }
 
     private record DocumentSnapshot(String leftCircle, String leftMarch, String rightCircle,
                                     String rightMarch, int leftCircleSize, int leftMarchSize,
@@ -258,7 +263,7 @@ public class Controller {
     }
 
     private static final class PageTextAnnotation {
-        private final GridPane grid;
+        private GridPane grid;
         private final Text text;
 
         private PageTextAnnotation(GridPane grid, Text text) {
@@ -334,8 +339,8 @@ public class Controller {
         StringWriter buffer = new StringWriter();
         try {
             BufferedWriter writer = new BufferedWriter(buffer);
-            writeGridTokens(writer, "Seite1", Gridpane1);
-            writeGridTokens(writer, "Seite2", Gridpane2);
+            writePositionedGridTokens(writer, "Seite1", Gridpane1);
+            writePositionedGridTokens(writer, "Seite2", Gridpane2);
             writeAnnotations(writer, "Seite1", Gridpane1);
             writeAnnotations(writer, "Seite2", Gridpane2);
             writer.flush();
@@ -654,7 +659,8 @@ public class Controller {
                 Wiederholungszeichen und Pausenstrich
                 • „Wiederholungszeichen“ anklicken und eine Variante auswählen:
                   Normaler Strich |, Doppelstrich ||, Gestrichelter Strich ⋮,
-                  Wiederholungsanfang :|| oder Wiederholungsende ||:.
+                  Wiederholungsanfang (┌), zweiter Wiederholungsteil (T) oder Wiederholungsende (┐).
+                • Das Menü zeigt zu jedem Zeichen ein Vorschaubild.
                 • Ohne Auswahl wird das Zeichen an der nächsten freien Position eingefügt.
                   Bei einer Auswahl ersetzt es die markierten Noten oder Zeichen.
                 • „Pausenstrich“ fügt einen Pausenstrich an der aktuellen Einfügeposition ein.
@@ -686,8 +692,15 @@ public class Controller {
                   In Textfeldern löschen diese Tasten nur Text.
                 • Escape hebt eine Auswahl auf, ohne Elemente zu löschen.
 
+                Blöcke kopieren
+                • Einen Auswahlrahmen mit gedrückter linker Maustaste um die gewünschten Elemente ziehen.
+                • Rechtsklick → „Block kopieren“ oder Strg+C kopiert die Auswahl.
+                • Strg+V fügt sie am Ende der aktiven Seite ein, einschließlich vollständig ausgewählter Bögen.
+                • Leerblock anvisieren oder markieren und mit Tastatur +/− (auch Numpad) vergrößern oder verkleinern.
+
                 Speichern, Laden und Drucken
-                • „Speichern“ öffnet die Dateiauswahl und speichert Noten, Zeichen, Bögen, Texte und Kopfzeilen.
+                • „Speichern“ ergänzt die Endung .sz und bewahrt Seiten und genaue Rasterpositionen.
+                • Ältere Dateien ohne Endung können über „Laden“ → „Alle Dateien“ geöffnet werden.
                 • „Laden“ bietet „Alle Noten überschreiben“ oder „Noten hinzufügen“ an.
                 • Beim Überschreiben werden beide Seiten geleert und anschließend die Datei geladen.
                 • Beim Hinzufügen werden die Inhalte der Datei zu den vorhandenen Noten ergänzt.
@@ -733,6 +746,12 @@ public class Controller {
     }
 
     private void setupPageTextFields() {
+        pageCanvas.setOnContextMenuRequested(event -> {
+            if (hasBlockSelection() || hasCopiedBlock()) {
+                showSelectionContextMenu(event.getScreenX(), event.getScreenY());
+                event.consume();
+            }
+        });
         leftCircleText.setPromptText("Buchstabe");
         rightCircleText.setPromptText("Buchstabe");
         leftMarchText.setPromptText("Marschname");
@@ -890,6 +909,7 @@ public class Controller {
     }
 
     private void installTextDragHandler(Text text) {
+        double[] grabOffset = new double[2];
         text.setOnMousePressed(event -> {
             if (event.getButton() != MouseButton.PRIMARY) {
                 return;
@@ -898,8 +918,8 @@ public class Controller {
             selectTextAnnotation(text);
             Point2D point = annotationOverlay.sceneToLocal(event.getSceneX(), event.getSceneY());
             text.setUserData("TEXT|" + encodeText(text.getText()));
-            text.setTranslateX(point.getX() - text.getLayoutX());
-            text.setTranslateY(point.getY() - text.getLayoutY());
+            grabOffset[0] = point.getX() - text.getLayoutX();
+            grabOffset[1] = point.getY() - text.getLayoutY();
             event.consume();
         });
         text.setOnMouseDragged(event -> {
@@ -911,8 +931,8 @@ public class Controller {
                 draggingTextHistoryRecorded = true;
             }
             Point2D point = annotationOverlay.sceneToLocal(event.getSceneX(), event.getSceneY());
-            double offsetX = text.getTranslateX();
-            double offsetY = text.getTranslateY();
+            double offsetX = grabOffset[0];
+            double offsetY = grabOffset[1];
             double x = point.getX() - offsetX;
             double y = point.getY() - offsetY;
             double width = text.getLayoutBounds().getWidth();
@@ -924,8 +944,11 @@ public class Controller {
             if (event.getButton() != MouseButton.PRIMARY) {
                 return;
             }
-            text.setTranslateX(0);
-            text.setTranslateY(0);
+            for (PageTextAnnotation annotation : textAnnotations) {
+                if (annotation.text == text) {
+                    annotation.grid = text.getLayoutX() < PAGE_WIDTH / 2 ? Gridpane1 : Gridpane2;
+                }
+            }
             draggingTextHistoryRecorded = false;
             event.consume();
         });
@@ -960,6 +983,13 @@ public class Controller {
 
     private void installTextContextMenu(Text text) {
         text.setOnContextMenuRequested(event -> {
+            if (selectedTextAnnotations.contains(text) && hasBlockSelection()
+                    && (selectedEmptyBlocks.size() + selectedNoteContainers.size()
+                        + selectedPauseMarkers.size() + selectedTextAnnotations.size() > 1)) {
+                showSelectionContextMenu(event.getScreenX(), event.getScreenY());
+                event.consume();
+                return;
+            }
             if (activeContextMenu != null) {
                 activeContextMenu.hide();
             }
@@ -1432,6 +1462,27 @@ public class Controller {
             return;
         }
         if (activeContextMenu != null && activeContextMenu.isShowing()) return;
+        if (event.isControlDown() && !event.isAltDown() && !event.isShiftDown()
+                && ((code == KeyCode.C && hasBlockSelection()) || (code == KeyCode.V && hasCopiedBlock()))) {
+            event.consume();
+            if (pressedKeys.add(code)) {
+                if (code == KeyCode.C) copySelectedBlock();
+                else pasteCopiedBlock();
+            }
+            return;
+        }
+        boolean enlargeBlock = code == KeyCode.ADD || code == KeyCode.PLUS
+                || (code == KeyCode.EQUALS && event.isShiftDown());
+        boolean shrinkBlock = code == KeyCode.SUBTRACT || code == KeyCode.MINUS;
+        if (!event.isControlDown() && !event.isAltDown() && (enlargeBlock || shrinkBlock)) {
+            StackPane owner = hoveredEmptyBlock != null ? hoveredEmptyBlock
+                    : selectedEmptyBlocks.stream().findFirst().orElse(null);
+            if (owner != null) {
+                event.consume();
+                resizeEmptyBlock(owner, emptyBlockSize(owner) + (enlargeBlock ? 1 : -1));
+                return;
+            }
+        }
         String note = NOTE_KEYS.get(code);
         boolean plainKey = !event.isControlDown() && !event.isAltDown() && !event.isShiftDown();
         boolean delete = plainKey && (code == KeyCode.DELETE || code == KeyCode.BACK_SPACE);
@@ -1473,7 +1524,7 @@ public class Controller {
                 modifier = event.isShiftDown() ? NoteModifier.OKTAV : NoteModifier.NORMAL;
             }
             if (rowOffset >= 119) {
-                keyboardStatus.setText("Diese Seite ist voll. Bitte die andere Seite wählen.");
+                reportInsertionFailure("Diese Seite ist voll. Bitte die andere Seite wählen.");
                 return;
             }
             clearAllSelection();
@@ -1886,7 +1937,7 @@ public class Controller {
                 .toList());
 
         if (!canFitGridTokens(targetReplacement)) {
-            keyboardStatus.setText(movedTokens.stream().allMatch(token -> isNoteToken(token.token()))
+            reportInsertionFailure(movedTokens.stream().allMatch(token -> isNoteToken(token.token()))
                     ? "Für diese Noten ist auf der Zielseite kein Platz mehr."
                     : "Für die ausgewählten Elemente ist auf der Zielseite kein Platz mehr.");
             return false;
@@ -2110,7 +2161,7 @@ public class Controller {
         List<SerializedGridToken> inserted = new ArrayList<>(tokens);
         inserted.add(insertionIndex, new SerializedGridToken(token, -1, -1, false));
         if (!canFitGridTokens(inserted)) {
-            keyboardStatus.setText("Für dieses Element ist auf der Seite kein Platz mehr.");
+            reportInsertionFailure("Für dieses Element ist auf der Seite kein Platz mehr.");
             return false;
         }
 
@@ -2194,8 +2245,10 @@ public class Controller {
     }
 
     private boolean canFitGridTokens(List<SerializedGridToken> tokens) {
-        int row = 1;
-        int column = 0;
+        return canFitGridTokens(tokens, 0, 1);
+    }
+
+    private boolean canFitGridTokens(List<SerializedGridToken> tokens, int column, int row) {
         for (SerializedGridToken token : tokens) {
             if (token.pause()) continue;
             int slots = isEmptyBlockToken(token.token())
@@ -2250,6 +2303,7 @@ public class Controller {
 
     private void addPauseStroke() {
         if (rowOffset >= 119) {
+            reportInsertionFailure("Diese Seite ist voll. Bitte die andere Seite wählen.");
             return;
         }
 
@@ -2490,6 +2544,7 @@ public class Controller {
         DOPPELSTRICH,
         GESTRICHELT,
         ANFANG,
+        MITTE,
         ENDE
     }
 
@@ -2540,31 +2595,62 @@ public class Controller {
         ContextMenu menu = new ContextMenu();
         registerContextMenuEscape(menu);
 
-        MenuItem einzelstrich = new MenuItem("Normaler Strich |");
-        MenuItem doppelstrich = new MenuItem("Doppelstrich ||");
-        MenuItem gestrichelt = new MenuItem("Gestrichelter Strich ⋮");
-        MenuItem anfang = new MenuItem("Wiederholungsanfang :||");
-        MenuItem ende = new MenuItem("Wiederholungsende ||:");
-
-        einzelstrich.setOnAction(e -> addOrReplaceRepeatMarker(Wiederholungsart.EINZELSTRICH));
-        doppelstrich.setOnAction(e -> addOrReplaceRepeatMarker(Wiederholungsart.DOPPELSTRICH));
-        gestrichelt.setOnAction(e -> addOrReplaceRepeatMarker(Wiederholungsart.GESTRICHELT));
-        anfang.setOnAction(e -> addOrReplaceRepeatMarker(Wiederholungsart.ANFANG));
-        ende.setOnAction(e -> addOrReplaceRepeatMarker(Wiederholungsart.ENDE));
-
         menu.getItems().addAll(
-                einzelstrich,
-                doppelstrich,
-                gestrichelt,
+                repeatMenuItem("Wiederholungsanfang", Wiederholungsart.ANFANG),
+                repeatMenuItem("Wiederholungsmitte", Wiederholungsart.MITTE),
+                repeatMenuItem("Wiederholungsende", Wiederholungsart.ENDE),
                 new SeparatorMenuItem(),
-                anfang,
-                ende
-        );
+                repeatMenuItem("Normaler Strich", Wiederholungsart.EINZELSTRICH),
+                repeatMenuItem("Gestrichelter Strich", Wiederholungsart.GESTRICHELT),
+                repeatMenuItem("Doppelstrich", Wiederholungsart.DOPPELSTRICH));
+        if (activeContextMenu != null) activeContextMenu.hide();
+        activeContextMenu = menu;
+        menu.setOnHidden(hidden -> {
+            if (activeContextMenu == menu) activeContextMenu = null;
+        });
+        menu.show(Wiederholungszeichen, javafx.geometry.Side.BOTTOM, 0, 0);
+    }
 
-        menu.show(Wiederholungszeichen, Wiederholungszeichen.getScene().getWindow().getX()
-                        + Wiederholungszeichen.localToScene(Wiederholungszeichen.getBoundsInLocal()).getMinX(),
-                Wiederholungszeichen.getScene().getWindow().getY()
-                        + Wiederholungszeichen.localToScene(Wiederholungszeichen.getBoundsInLocal()).getMaxY());
+    private MenuItem repeatMenuItem(String title, Wiederholungsart art) {
+        MenuItem item = new MenuItem(title, repeatPreview(art));
+        item.setOnAction(event -> addOrReplaceRepeatMarker(art));
+        return item;
+    }
+
+    private ImageView repeatPreview(Wiederholungsart art) {
+        // Render crisp line drawings on white so the menu pictures remain
+        // legible in every theme and match the actual notation.
+        Pane drawing = new Pane();
+        drawing.setPrefSize(56, 70);
+        drawing.resize(56, 70);
+        drawing.setStyle("-fx-background-color: white;");
+        double center = 28;
+        Line bar = new Line(center, 8, center, 62);
+        bar.setStrokeWidth(2);
+        bar.setStrokeLineCap(javafx.scene.shape.StrokeLineCap.BUTT);
+        drawing.getChildren().add(bar);
+        if (art == Wiederholungsart.GESTRICHELT) bar.getStrokeDashArray().setAll(4.0, 4.0);
+        if (art == Wiederholungsart.DOPPELSTRICH) {
+            bar.setStartX(center - 3);
+            bar.setEndX(center - 3);
+            Line second = new Line(center + 3, 8, center + 3, 62);
+            second.setStrokeWidth(2);
+            drawing.getChildren().add(second);
+        }
+        if (art == Wiederholungsart.ANFANG || art == Wiederholungsart.MITTE || art == Wiederholungsart.ENDE) {
+            Line cap = new Line(art == Wiederholungsart.ANFANG ? center : 8, 8,
+                    art == Wiederholungsart.ENDE ? center : 48, 8);
+            cap.setStrokeWidth(2);
+            cap.setStrokeLineCap(javafx.scene.shape.StrokeLineCap.BUTT);
+            drawing.getChildren().add(cap);
+        }
+        drawing.applyCss();
+        ImageView preview = new ImageView(drawing.snapshot(null, null));
+        preview.setFitWidth(40);
+        preview.setPreserveRatio(true);
+        preview.setSmooth(true);
+        preview.setAccessibleText(art.name());
+        return preview;
     }
 
     private void addOrReplaceRepeatMarker(Wiederholungsart art) {
@@ -2600,6 +2686,7 @@ public class Controller {
     private void addWiederholungszeichen(Wiederholungsart art) {
 
         if (rowOffset >= 119) {
+            reportInsertionFailure("Diese Seite ist voll. Bitte die andere Seite wählen.");
             return;
         }
 
@@ -2646,7 +2733,7 @@ public class Controller {
         } else if (art == Wiederholungsart.DOPPELSTRICH) {
             addVerticalLine(marker, -3);
             addVerticalLine(marker, 3);
-        } else if (art == Wiederholungsart.ANFANG || art == Wiederholungsart.ENDE) {
+        } else if (art == Wiederholungsart.ANFANG || art == Wiederholungsart.MITTE || art == Wiederholungsart.ENDE) {
             // Der Wiederholungsstrich reicht über den ersten Kreis hinaus
             // nach oben und trifft dort direkt auf den Querstrich.
             addRepeatVerticalLine(marker);
@@ -2654,8 +2741,9 @@ public class Controller {
             addVerticalLine(marker, 0);
         }
 
-        if (art == Wiederholungsart.ANFANG || art == Wiederholungsart.ENDE) {
-            addRepeatCap(marker, art == Wiederholungsart.ANFANG);
+        if (art == Wiederholungsart.ANFANG || art == Wiederholungsart.MITTE || art == Wiederholungsart.ENDE) {
+            if (art != Wiederholungsart.ENDE) addRepeatCap(marker, true);
+            if (art != Wiederholungsart.ANFANG) addRepeatCap(marker, false);
         }
         return marker;
     }
@@ -2717,40 +2805,39 @@ public class Controller {
     }
 
     private void addVerticalLine(StackPane container, double offsetX) {
+        addCenteredMarkerLine(container, offsetX, false);
+    }
 
-        Line line = new Line(0, 2, 0, 85);
-
+    private void addCenteredMarkerLine(StackPane container, double offsetX, boolean dashed) {
+        Pane fingering = (Pane) container.getChildren().getFirst();
+        Ellipse circle = (Ellipse) fingering.getChildren().getFirst();
+        // Share the circle's exact coordinates. StackPane's pixel rounding
+        // otherwise shifts narrow (especially dashed) shapes sideways.
+        Line line = new Line(0, -8, 0, 85);
+        line.setManaged(false);
+        line.startXProperty().bind(fingering.layoutXProperty().add(circle.layoutXProperty()).add(offsetX));
+        line.endXProperty().bind(line.startXProperty());
         line.setStroke(Color.BLACK);
         line.setStrokeWidth(2.0);
-
-        StackPane.setAlignment(line, Pos.TOP_CENTER);
-        StackPane.setMargin(line, new Insets(0, 0, 0, offsetX));
-
+        line.setStrokeLineCap(javafx.scene.shape.StrokeLineCap.BUTT);
+        if (dashed) line.getStrokeDashArray().setAll(6.0, 6.0);
         container.getChildren().add(line);
     }
 
     private void addRepeatVerticalLine(StackPane container) {
         // Die Translation sorgt dafür, dass der Strich trotz StackPane-
         // Layout wirklich oberhalb des ersten Kreises beginnt.
-        Line line = new Line(0, 0, 0, 95);
+        Line line = new Line(0, 0, 0, 93);
         line.setStroke(Color.BLACK);
         line.setStrokeWidth(2.0);
+        line.setStrokeLineCap(javafx.scene.shape.StrokeLineCap.BUTT);
         StackPane.setAlignment(line, Pos.TOP_CENTER);
-        line.setTranslateY(-10);
+        line.setTranslateY(-8);
         container.getChildren().add(line);
     }
 
     private void addDashedLine(StackPane container) {
-
-        Line line = new Line(0, 5, 0, 82);
-
-        line.setStroke(Color.BLACK);
-        line.setStrokeWidth(3.0);
-        line.getStrokeDashArray().addAll(7.0, 5.0);
-
-        StackPane.setAlignment(line, Pos.TOP_CENTER);
-
-        container.getChildren().add(line);
+        addCenteredMarkerLine(container, 0, true);
     }
 
     private void advanceGridPosition() {
@@ -2779,10 +2866,9 @@ public class Controller {
         // Standardmäßig bleiben 41 Notenplätze frei. In einer begonnenen
         // Zeile wird deren Rest plus eine vollständige Folgezeile reserviert,
         // damit der bisherige "nächster Marsch"-Abstand erhalten bleibt.
-        List<SerializedGridToken> preview = new ArrayList<>(collectGridTokens(activeGridPane));
-        preview.add(new SerializedGridToken(EMPTY_BLOCK, columnOffset, rowOffset, false));
-        if (!canFitGridTokens(preview)) {
-            keyboardStatus.setText("Für einen vollständigen leeren Notenblock reicht der Platz nicht. Bitte die andere Seite wählen.");
+        List<SerializedGridToken> preview = List.of(new SerializedGridToken(EMPTY_BLOCK, columnOffset, rowOffset, false));
+        if (!canFitGridTokens(preview, columnOffset, rowOffset)) {
+            reportInsertionFailure("Für einen vollständigen leeren Notenblock reicht der Platz nicht. Bitte die andere Seite wählen.");
             return;
         }
         clearAllSelection();
@@ -2797,13 +2883,16 @@ public class Controller {
     }
 
     private void addEmptyBlock(int requestedSize) {
-        if (activeGridPane == null || rowOffset >= 119) {
+        if (activeGridPane == null) return;
+        if (rowOffset >= 119) {
+            reportInsertionFailure("Diese Seite ist voll. Bitte die andere Seite wählen.");
             return;
         }
         int logicalSize = clampEmptyBlockSize(requestedSize);
         int slotsToReserve = physicalEmptyBlockSize(logicalSize, columnOffset);
         if (!canFitGridTokens(List.of(new SerializedGridToken(
-                emptyBlockToken(logicalSize), columnOffset, rowOffset, false)))) {
+                emptyBlockToken(logicalSize), columnOffset, rowOffset, false)), columnOffset, rowOffset)) {
+            reportInsertionFailure("Für diesen Leerblock reicht der Platz auf der Seite nicht.");
             return;
         }
         markDocumentDirty();
@@ -2868,7 +2957,8 @@ public class Controller {
                 guide.setCursor(Cursor.HAND);
                 guide.setTooltip(new Tooltip("Nur im Editor sichtbar – wird nicht gedruckt.\nGröße: "
                         + size + " von " + MAX_EMPTY_BLOCK_SIZE
-                        + " Plätzen · Minus/Plus oder Rechtsklick zum Anpassen · Mitte ziehen zum Verschieben"));
+                        + " Plätzen\nTastatur + / − (auch Numpad): vergrößern / verkleinern."
+                        + "\nMitte ziehen: verschieben · Rechtsklick: weitere Größen"));
                 installEmptyBlockGuideControls(guide, owner);
                 installEmptyBlockGuideHandlers(guide, owner, grid, guideWidth, size);
                 boolean selected = selectedEmptyBlocks.contains(owner);
@@ -2933,6 +3023,13 @@ public class Controller {
         guide.setContentDisplay(ContentDisplay.RIGHT);
         guide.setGraphicTextGap(8);
         guide.setOnContextMenuRequested(event -> {
+            if (selectedEmptyBlocks.contains(owner) && hasBlockSelection()
+                    && (selectedEmptyBlocks.size() + selectedNoteContainers.size()
+                        + selectedPauseMarkers.size() + selectedTextAnnotations.size() > 1)) {
+                showSelectionContextMenu(event.getScreenX(), event.getScreenY());
+                event.consume();
+                return;
+            }
             selectEmptyBlockForEditing(guide, owner);
             showEmptyBlockSizeMenu(guide, owner, event.getScreenX(), event.getScreenY());
             event.consume();
@@ -3019,7 +3116,9 @@ public class Controller {
         });
         smaller.setOnAction(event -> resizeEmptyBlock(owner, emptyBlockSize(owner) - 1));
         larger.setOnAction(event -> resizeEmptyBlock(owner, emptyBlockSize(owner) + 1));
-        menu.getItems().addAll(smaller, larger, new SeparatorMenuItem(), quick, custom);
+        MenuItem copy = new MenuItem("Block kopieren (Strg+C)");
+        copy.setOnAction(event -> copySelectedBlock());
+        menu.getItems().addAll(copy, smaller, larger, new SeparatorMenuItem(), quick, custom);
         activeContextMenu = menu;
         menu.setOnHidden(event -> activeContextMenu = null);
         menu.show(guide, screenX, screenY);
@@ -3027,6 +3126,10 @@ public class Controller {
 
     private void installEmptyBlockGuideHandlers(Label guide, StackPane owner, GridPane grid,
                                                 double guideWidth, int size) {
+        guide.setOnMouseEntered(event -> hoveredEmptyBlock = owner);
+        guide.setOnMouseExited(event -> {
+            if (hoveredEmptyBlock == owner) hoveredEmptyBlock = null;
+        });
         guide.setOnMousePressed(event -> {
             if (event.getButton() != MouseButton.PRIMARY) return;
             emptyBlockDragOwner = owner;
@@ -3152,7 +3255,7 @@ public class Controller {
         List<SerializedGridToken> replacement = new ArrayList<>(previous);
         replacement.set(index, new SerializedGridToken(emptyBlockToken(newSize), column, row, false));
         if (!canFitGridTokens(replacement)) {
-            keyboardStatus.setText("Der Leerblock passt in dieser Größe nicht mehr auf die Seite.");
+            reportInsertionFailure("Der Leerblock passt in dieser Größe nicht mehr auf die Seite.");
             return;
         }
         markDocumentDirty();
@@ -3163,6 +3266,14 @@ public class Controller {
         rebuildGridCompact(grid, replacement);
         restoreMovedSlurs(grid, slurs, noteIdentities);
         clearAllSelection();
+        StackPane replacementOwner = (StackPane) findGridSlotNode(grid, column, row);
+        hoveredEmptyBlock = null;
+        for (Node guide : emptyBlockOverlay.getChildren()) {
+            if (guide.getProperties().get(EMPTY_BLOCK_OWNER) == replacementOwner) {
+                addEmptyBlockToSelection(guide);
+                break;
+            }
+        }
     }
 
     private void addEmptyBlockToSelection(Node guide) {
@@ -3352,6 +3463,133 @@ public class Controller {
         });
     }
 
+    private boolean hasBlockSelection() {
+        return !selectedNoteContainers.isEmpty() || !selectedEmptyBlocks.isEmpty()
+                || !selectedPauseMarkers.isEmpty() || !selectedTextAnnotations.isEmpty();
+    }
+
+    private boolean hasCopiedBlock() {
+        return Clipboard.getSystemClipboard().getContent(BLOCK_CLIPBOARD) instanceof String;
+    }
+
+    private void copySelectedBlock() {
+        List<String> tokens = new ArrayList<>();
+        List<List<Integer>> slurs = new ArrayList<>();
+        List<CopiedText> texts = new ArrayList<>();
+        for (GridPane grid : List.of(Gridpane1, Gridpane2)) {
+            Map<NoteSlot, Integer> indices = new HashMap<>();
+            for (SerializedGridToken token : collectGridTokens(grid)) {
+                Node node = findGridSlotNode(grid, token.column(), token.row());
+                boolean selected = token.pause()
+                        ? selectedPauseMarkers.stream().anyMatch(marker -> marker.grid == grid && !marker.free
+                            && marker.column == token.column() && marker.row == token.row())
+                        : selectedNoteContainers.contains(node) || selectedEmptyBlocks.contains(node);
+                if (selected) {
+                    if (isNoteToken(token.token())) indices.put(new NoteSlot(token.column(), token.row()), tokens.size());
+                    tokens.add(token.token());
+                }
+            }
+            for (SlurAnnotation slur : slurAnnotations) {
+                if (slur.grid == grid && slur.slots.stream().allMatch(indices::containsKey)) {
+                    slurs.add(slur.slots.stream().map(indices::get).toList());
+                }
+            }
+            for (PageTextAnnotation annotation : textAnnotations) {
+                if (annotation.grid == grid && selectedTextAnnotations.contains(annotation.text)) {
+                    Text text = annotation.text;
+                    texts.add(new CopiedText(text.getText(), text.getLayoutX() - (grid == Gridpane2 ? 631 : 0),
+                            text.getLayoutY(), (int) Math.round(text.getFont().getSize())));
+                }
+            }
+            for (PauseMarker marker : selectedPauseMarkers) {
+                if (marker.grid == grid && marker.free) {
+                    tokens.add("PAUSE_FREI|" + (marker.line.getLayoutX() - (grid == Gridpane2 ? 631 : 0))
+                            + "|" + marker.line.getLayoutY());
+                }
+            }
+        }
+        if (tokens.isEmpty() && texts.isEmpty()) return;
+        StringBuilder data = new StringBuilder();
+        tokens.forEach(token -> data.append("TOKEN|").append(token).append('\n'));
+        slurs.forEach(slur -> data.append("SLUR|").append(slur.stream().map(String::valueOf)
+                .collect(java.util.stream.Collectors.joining(","))).append('\n'));
+        texts.forEach(text -> data.append("TEXT|").append(encodeText(text.value())).append('|')
+                .append(text.x()).append('|').append(text.y()).append('|').append(text.size()).append('\n'));
+        ClipboardContent content = new ClipboardContent();
+        content.put(BLOCK_CLIPBOARD, data.toString());
+        if (!Clipboard.getSystemClipboard().setContent(content)) {
+            keyboardStatus.setText("Der Block konnte nicht in die Zwischenablage kopiert werden. Bitte erneut versuchen.");
+            return;
+        }
+        keyboardStatus.setText("Block kopiert. Mit Strg+V auf der aktiven Seite einfügen.");
+    }
+
+    private CopiedBlock readCopiedBlock() {
+        if (!hasCopiedBlock()) return null;
+        List<String> tokens = new ArrayList<>();
+        List<List<Integer>> slurs = new ArrayList<>();
+        List<CopiedText> texts = new ArrayList<>();
+        try {
+            for (String line : ((String) Clipboard.getSystemClipboard().getContent(BLOCK_CLIPBOARD)).lines().toList()) {
+                if (line.startsWith("TOKEN|")) tokens.add(line.substring(6));
+                else if (line.startsWith("SLUR|")) slurs.add(Arrays.stream(line.substring(5).split(","))
+                        .map(Integer::parseInt).toList());
+                else if (line.startsWith("TEXT|")) {
+                    String[] parts = line.split("\\|", 5);
+                    texts.add(new CopiedText(decodeText(parts[1]), Double.parseDouble(parts[2]),
+                            Double.parseDouble(parts[3]), Integer.parseInt(parts[4])));
+                }
+            }
+            return new CopiedBlock(tokens, slurs, texts);
+        } catch (RuntimeException exception) {
+            keyboardStatus.setText("Der kopierte Block konnte nicht gelesen werden.");
+            return null;
+        }
+    }
+
+    private void pasteCopiedBlock() {
+        CopiedBlock block = readCopiedBlock();
+        if (block == null) return;
+        List<SerializedGridToken> preview = block.tokens().stream()
+                .filter(token -> !token.startsWith("PAUSE_FREI|"))
+                .map(token -> new SerializedGridToken(token, -1, -1, token.equals("PAUSENSTRICH"))).toList();
+        if (!canFitGridTokens(preview, columnOffset, rowOffset)
+                || (rowOffset >= 119 && !preview.isEmpty())) {
+            reportInsertionFailure("Für den kopierten Block reicht der Platz auf dieser Seite nicht. Bitte die andere Seite wählen.");
+            return;
+        }
+        markDocumentDirty();
+        boolean suspended = historySuspended;
+        historySuspended = true;
+        try {
+            clearAllSelection();
+            Map<Integer, NoteSlot> pastedSlots = new HashMap<>();
+            for (int i = 0; i < block.tokens().size(); i++) {
+                String token = block.tokens().get(i);
+                if (isNoteToken(token)) pastedSlots.put(i, new NoteSlot(columnOffset, rowOffset));
+                if (token.startsWith("PAUSE_FREI|")) {
+                    String[] parts = token.split("\\|", 3);
+                    token = "PAUSE_FREI|" + (Double.parseDouble(parts[1]) + (activeGridPane == Gridpane2 ? 631 : 0))
+                            + "|" + parts[2];
+                }
+                appendSerializedToken(token);
+            }
+            for (List<Integer> slur : block.slurs()) {
+                if (slur.stream().allMatch(pastedSlots::containsKey)) {
+                    restoreSpecialToken("BOGEN|" + slur.stream().map(pastedSlots::get)
+                            .map(slot -> slot.column() + "," + slot.row())
+                            .collect(java.util.stream.Collectors.joining(";")));
+                }
+            }
+            for (CopiedText text : block.texts()) {
+                addTextAnnotation(text.value(), new Point2D(text.x() + (activeGridPane == Gridpane2 ? 631 : 0), text.y()), text.size());
+            }
+            keyboardStatus.setText("Block auf der aktiven Seite eingefügt.");
+        } finally {
+            historySuspended = suspended;
+        }
+    }
+
     private void showSelectionContextMenu(double screenX, double screenY) {
         if (activeContextMenu != null) {
             activeContextMenu.hide();
@@ -3369,7 +3607,12 @@ public class Controller {
                 selectedNoteContainers.stream().anyMatch(this::isRepeatMarker));
         slur.setOnAction(this::handleAddSlurAction);
 
-        menu.getItems().addAll(clear, delete, new SeparatorMenuItem(), slur);
+        MenuItem copy = new MenuItem("Block kopieren (Strg+C)");
+        copy.setOnAction(event -> copySelectedBlock());
+        MenuItem paste = new MenuItem("Block einfügen (Strg+V)");
+        paste.setDisable(!hasCopiedBlock());
+        paste.setOnAction(event -> pasteCopiedBlock());
+        menu.getItems().addAll(copy, paste, clear, delete, new SeparatorMenuItem(), slur);
         activeContextMenu = menu;
         menu.setOnHidden(event -> activeContextMenu = null);
         menu.show(pageCanvas, screenX, screenY);
@@ -3445,8 +3688,9 @@ public class Controller {
     }
 
     private boolean isNoteToken(String token) {
-        return token != null && token.contains("|") && !token.startsWith("WIEDERHOLUNG|")
-                && !isEmptyBlockToken(token);
+        if (token == null) return false;
+        String base = token.split("\\|", 2)[0];
+        return NOTE_KEYS.containsValue(base);
     }
 
     private boolean isEmptyBlockToken(String token) {
@@ -3566,6 +3810,7 @@ public class Controller {
             return;
         }
 
+        if (!isNoteToken(token)) return;
         String[] parts = token.split("\\|", 2);
         String baseNote = parts[0];
         NoteModifier modifier = NoteModifier.NORMAL;
@@ -3975,7 +4220,10 @@ public class Controller {
     // Zeichne die neue Note in einer neuen Spalte (basierend auf columnOffset und rowOffset)
     private void drawGriffOnGrid(boolean[] griff, String baseNote, String finalNoteName, NoteModifier modifier) {
 
-        if (rowOffset >= 119) return;
+        if (rowOffset >= 119) {
+            reportInsertionFailure("Diese Seite ist voll. Bitte die andere Seite wählen.");
+            return;
+        }
 
         markDocumentDirty();
 
@@ -4142,6 +4390,7 @@ public class Controller {
                 // Windows-Druckdialoge starten teilweise mit Hochformat. Das
                 // Layout deshalb vor und nach dem Dialog nochmals fest vorgeben.
                 job.getJobSettings().setPageLayout(layout);
+                job.getJobSettings().setJobName(documentFileBaseName());
             }
 
             if (job != null && job.showPrintDialog(printGridPaneButton.getScene().getWindow())) {
@@ -4202,22 +4451,61 @@ public class Controller {
         saveToFile(printGridPaneButton.getScene().getWindow());
     }
 
+    private void reportInsertionFailure(String message) {
+        keyboardStatus.setText(message);
+        Window owner = pageCanvas.getScene() == null ? null : pageCanvas.getScene().getWindow();
+        if (owner == null || !owner.isShowing()) return;
+        if (insertionAlert != null && insertionAlert.isShowing()) return;
+        insertionAlert = new Alert(Alert.AlertType.INFORMATION, message, ButtonType.OK);
+        insertionAlert.setTitle("Nicht genügend Platz");
+        insertionAlert.setHeaderText("Das Element konnte nicht eingefügt werden.");
+        insertionAlert.initOwner(owner);
+        insertionAlert.show();
+    }
+
+    private String documentFileBaseName() {
+        String title = leftMarchText.getText() == null ? "" : leftMarchText.getText().strip();
+        String letter = leftCircleText.getText() == null ? "" : leftCircleText.getText().strip();
+        // Keep the entered headings intact; only filename suggestions are sanitized.
+        String name = filenamePart(title);
+        if (name.isBlank()) name = "Notenschrift";
+        String suffix = filenamePart(letter);
+        if (!suffix.isBlank()) name += " - " + suffix;
+        if (name.matches("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?")) name = "_" + name;
+        return name;
+    }
+
+    private static String filenamePart(String value) {
+        return value.replaceAll("[<>:\"/\\\\|?*\\p{Cntrl}]", "_")
+                .replaceAll("[. ]+$", "");
+    }
+
+    private static File withSzExtension(File file) {
+        return file.getName().toLowerCase(Locale.ROOT).endsWith(".sz")
+                ? file : new File(file.getParentFile(), file.getName() + ".sz");
+    }
+
     private boolean saveToFile(Window owner) {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Speichern unter");
+        fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("SZ-Notenschrift (*.sz)", "*.sz"));
+        fileChooser.setInitialFileName(withSzExtension(new File(documentFileBaseName())).getName());
         File file = fileChooser.showSaveDialog(owner);
 
         if (file == null) {
             return false;
         }
 
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(file))) {
+        file = withSzExtension(file);
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(file, StandardCharsets.UTF_8))) {
             // Seitentexte werden ebenfalls gespeichert. Base64 verhindert,
             // dass Sonderzeichen oder Semikolons das Dateiformat stören.
             writePageHeadings(writer);
+            writer.write("AktiveSeite;" + (activeGridPane == Gridpane2 ? "Seite2" : "Seite1"));
+            writer.newLine();
 
-            writeGridTokens(writer, "Seite1", Gridpane1);
-            writeGridTokens(writer, "Seite2", Gridpane2);
+            writePositionedGridTokens(writer, "Seite1", Gridpane1);
+            writePositionedGridTokens(writer, "Seite2", Gridpane2);
             writeAnnotations(writer, "Seite1", Gridpane1);
             writeAnnotations(writer, "Seite2", Gridpane2);
 
@@ -4238,6 +4526,14 @@ public class Controller {
     }
 
     private void writeGridTokens(BufferedWriter writer, String page, GridPane grid) throws IOException {
+        writeGridTokens(writer, page, grid, false);
+    }
+
+    private void writePositionedGridTokens(BufferedWriter writer, String page, GridPane grid) throws IOException {
+        writeGridTokens(writer, page, grid, true);
+    }
+
+    private void writeGridTokens(BufferedWriter writer, String page, GridPane grid, boolean positioned) throws IOException {
         List<SerializedGridToken> tokens = new ArrayList<>();
         for (Node node : grid.getChildren()) {
             // Nur der oberste StackPane ist der eigentliche Noten-Slot. Die
@@ -4269,6 +4565,10 @@ public class Controller {
                 // Laden muss der Pausenstrich deshalb zuerst wiederkommen.
                 .thenComparingInt(token -> token.pause() ? 0 : 1));
         for (SerializedGridToken token : tokens) {
+            if (positioned) {
+                writer.write(page + ";POSITION|" + token.column() + "|" + token.row());
+                writer.newLine();
+            }
             writer.write(page + ";" + (isEmptyBlockToken(token.token())
                     ? emptyBlockToken(emptyBlockSize(token.token())) : token.token()));
             writer.newLine();
@@ -4413,6 +4713,19 @@ public class Controller {
     }
 
     private boolean restoreSpecialToken(String token) {
+        if (token.startsWith("POSITION|")) {
+            String[] parts = token.split("\\|", 3);
+            try {
+                int column = Integer.parseInt(parts[1]);
+                int row = Integer.parseInt(parts[2]);
+                if (column >= 0 && column <= 40 && row >= 1 && row < 119 && (row - 1) % 17 == 0) {
+                    columnOffset = column;
+                    rowOffset = row;
+                    syncActivePageOffset();
+                }
+            } catch (RuntimeException ignored) { }
+            return true;
+        }
         if (isEmptyBlockToken(token)) {
             addEmptyBlock(emptyBlockSize(token));
             return true;
@@ -4572,182 +4885,107 @@ public class Controller {
 
     @FXML
     private void handleLoadFromFile(ActionEvent event) {
-        FileChooser fileChooser = new FileChooser();
-        fileChooser.setTitle("Datei laden");
-        File file = fileChooser.showOpenDialog(printGridPaneButton.getScene().getWindow());
-
-        if (file != null) {
-            recordUndoCheckpoint();
-            historySuspended = true;
-            // Überschreiben bedeutet wirklich: erst beide Seiten leeren,
-            // danach ausschließlich die Datei neu einlesen.
-            clearAllPagesBeforeOverwrite();
-
-            List<PendingSlur> pendingSlurs = new ArrayList<>();
-            try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    String[] parts = splitSerializedLine(line);
-                    if (parts != null && parts.length == 2) {
-                        if (restorePageText(parts[0], parts[1])) {
-                            continue;
-                        }
-
-                        String seite = parts[0];
-                        String token = parts[1];
-                        if (seite.startsWith("Seite") && token.startsWith("BOGEN|")) {
-                            pendingSlurs.add(new PendingSlur(seite, token));
-                            continue;
-                        }
-                        if (seite.startsWith("Seite") && selectPageForSerializedToken(seite)) {
-                            if (restoreSpecialToken(token)) {
-                                syncActivePageOffset();
-                                continue;
-                            }
-                        }
-                        String baseNote;
-                        NoteModifier modifier = NoteModifier.NORMAL;
-
-                        if (token.contains("|")) {
-                            String[] t = token.split("\\|");
-                            baseNote = t[0];
-                            try {
-                                modifier = NoteModifier.valueOf(t[1]);
-                            } catch (Exception ex) {
-                                modifier = NoteModifier.NORMAL;
-                            }
-                        } else {
-                            baseNote = token;
-                        }
-
-                        String finalNoteName = baseNote;
-                        if (modifier == NoteModifier.OKTAV || modifier == NoteModifier.OKTAV_LANG || modifier == NoteModifier.OKTAV_KURZ) {
-                            finalNoteName = baseNote + "_Oktav";
-                        }
-
-                        boolean[] griff = model.getGriff(finalNoteName);
-
-                        if (seite.equals("Seite1")) {
-                            activeGridPane = Gridpane1;
-                            rowOffset = rowOffset1;
-                            columnOffset = columnOffset1;
-                            drawGriffOnGrid(griff, baseNote, finalNoteName, modifier);
-                            rowOffset1 = rowOffset;
-                            columnOffset1 = columnOffset;
-                        } else if (seite.equals("Seite2")) {
-                            activeGridPane = Gridpane2;
-                            rowOffset = rowOffset2;
-                            columnOffset = columnOffset2;
-                            drawGriffOnGrid(griff, baseNote, finalNoteName, modifier);
-                            rowOffset2 = rowOffset;
-                            columnOffset2 = columnOffset;
-                        }
-                    }
-                }
-                restorePendingSlurs(pendingSlurs);
-                documentDirty = false;
-                savedDocumentSnapshot = captureDocumentSnapshot();
-                System.out.println("Datei geladen: " + file.getAbsolutePath());
-
-                activeGridPane = Gridpane1;
-                rowOffset = rowOffset1;
-                columnOffset = columnOffset1;
-                updatePageButtonStyles();
-            } catch (IOException e) {
-                e.printStackTrace();
-            } finally {
-                historySuspended = false;
-            }
-        }
+        chooseAndLoadFile(false);
     }
 
     @FXML
     private void handleLoadFromFileAndAdd(ActionEvent event) {
-        FileChooser fileChooser = new FileChooser();
-        fileChooser.setTitle("Datei laden");
-        File file = fileChooser.showOpenDialog(printGridPaneButton.getScene().getWindow());
+        chooseAndLoadFile(true);
+    }
 
-        if (file != null) {
-            recordUndoCheckpoint();
-            historySuspended = true;
-            List<PendingSlur> pendingSlurs = new ArrayList<>();
-            try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    String[] parts = splitSerializedLine(line);
-                    if (parts != null && parts.length == 2) {
-                        if (restorePageText(parts[0], parts[1])) {
-                            continue;
-                        }
+    private void chooseAndLoadFile(boolean append) {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Datei laden");
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("SZ-Notenschrift (*.sz)", "*.sz"),
+                new FileChooser.ExtensionFilter("Alle Dateien (auch ältere Notenschriften)", "*.*"));
+        // Alte Notenschriften können beliebige oder keine Endungen haben.
+        chooser.setSelectedExtensionFilter(chooser.getExtensionFilters().get(1));
+        File file = chooser.showOpenDialog(printGridPaneButton.getScene().getWindow());
+        if (file == null) return;
+        try (BufferedReader reader = new BufferedReader(new FileReader(file, StandardCharsets.UTF_8))) {
+            loadDocument(reader, append);
+        } catch (IOException exception) {
+            Alert alert = new Alert(Alert.AlertType.ERROR, "Die Datei konnte nicht geladen werden.");
+            alert.initOwner(printGridPaneButton.getScene().getWindow());
+            alert.show();
+        }
+    }
 
-                        String seite = parts[0];
-                        String token = parts[1];
-                        if (seite.startsWith("Seite") && token.startsWith("BOGEN|")) {
-                            pendingSlurs.add(new PendingSlur(seite, token));
-                            continue;
-                        }
-                        if (seite.startsWith("Seite") && selectPageForSerializedToken(seite)) {
-                            if (restoreSpecialToken(token)) {
-                                syncActivePageOffset();
-                                continue;
-                            }
-                        }
-                        String baseNote;
-                        NoteModifier modifier = NoteModifier.NORMAL;
-
-                        if (token.contains("|")) {
-                            String[] t = token.split("\\|");
-                            baseNote = t[0];
-                            try {
-                                modifier = NoteModifier.valueOf(t[1]);
-                            } catch (Exception ex) {
-                                modifier = NoteModifier.NORMAL;
-                            }
-                        } else {
-                            baseNote = token;
-                        }
-
-                        String finalNoteName = baseNote;
-                        if (modifier == NoteModifier.OKTAV || modifier == NoteModifier.OKTAV_LANG || modifier == NoteModifier.OKTAV_KURZ) {
-                            finalNoteName = baseNote + "_Oktav";
-                        }
-
-                        boolean[] griff = model.getGriff(finalNoteName);
-
-                        if (seite.equals("Seite1")) {
-                            activeGridPane = Gridpane1;
-                            rowOffset = rowOffset1;
-                            columnOffset = columnOffset1;
-
-                            drawGriffOnGrid(griff, baseNote, finalNoteName, modifier);
-
-                            rowOffset1 = rowOffset;
-                            columnOffset1 = columnOffset;
-                        } else if (seite.equals("Seite2")) {
-                            activeGridPane = Gridpane2;
-                            rowOffset = rowOffset2;
-                            columnOffset = columnOffset2;
-
-                            drawGriffOnGrid(griff, baseNote, finalNoteName, modifier);
-
-                            rowOffset2 = rowOffset;
-                            columnOffset2 = columnOffset;
-                        }
-                    }
+    private boolean loadDocument(BufferedReader reader, boolean append) throws IOException {
+        List<String[]> lines = reader.lines().map(Controller::splitSerializedLine).filter(Objects::nonNull).toList();
+        if (append) {
+            for (String page : List.of("Seite1", "Seite2")) {
+                List<SerializedGridToken> incoming = lines.stream().filter(parts -> parts[0].equals(page))
+                        .map(parts -> parts[1]).filter(token -> isMovableToken(token) || token.equals("PAUSENSTRICH"))
+                        .map(token -> new SerializedGridToken(token, -1, -1, token.equals("PAUSENSTRICH"))).toList();
+                int column = page.equals("Seite1") ? columnOffset1 : columnOffset2;
+                int row = page.equals("Seite1") ? rowOffset1 : rowOffset2;
+                if (!canFitGridTokens(incoming, column, row) || (row >= 119 && !incoming.isEmpty())) {
+                    reportInsertionFailure("Die Datei passt nicht mehr auf " + page + ". Es wurde nichts hinzugefügt.");
+                    return false;
                 }
-                restorePendingSlurs(pendingSlurs);
-                markDocumentDirty();
-                System.out.println("Datei hinzugefügt: " + file.getAbsolutePath());
-
-                activeGridPane = Gridpane1;
-                rowOffset = rowOffset1;
-                columnOffset = columnOffset1;
-                updatePageButtonStyles();
-            } catch (IOException e) {
-                e.printStackTrace();
-            } finally {
-                historySuspended = false;
             }
+        }
+        recordUndoCheckpoint();
+        boolean suspended = historySuspended;
+        historySuspended = true;
+        try {
+            if (!append) clearAllPagesBeforeOverwrite();
+            List<PendingSlur> pendingSlurs = new ArrayList<>();
+            Map<String, Map<NoteSlot, NoteSlot>> slotMaps = new HashMap<>();
+            Map<String, int[]> sourceCursors = new HashMap<>();
+            String activePage = "Seite1";
+            for (String[] parts : lines) {
+                String page = parts[0];
+                String token = parts[1];
+                if (page.equals("AktiveSeite")) {
+                    activePage = token;
+                    continue;
+                }
+                if (restorePageText(page, token)) continue;
+                if (!selectPageForSerializedToken(page)) continue;
+                if (token.startsWith("BOGEN|")) {
+                    pendingSlurs.add(new PendingSlur(page, token));
+                    continue;
+                }
+                int[] cursor = sourceCursors.computeIfAbsent(page, key -> new int[]{0, 1});
+                if (append && token.startsWith("POSITION|")) {
+                    String[] coordinates = token.split("\\|");
+                    cursor[0] = Integer.parseInt(coordinates[1]);
+                    cursor[1] = Integer.parseInt(coordinates[2]);
+                    continue;
+                }
+                if (append && isNoteToken(token)) {
+                    slotMaps.computeIfAbsent(page, key -> new HashMap<>()).put(new NoteSlot(cursor[0], cursor[1]),
+                            new NoteSlot(columnOffset, rowOffset));
+                }
+                appendSerializedToken(token);
+                if (append && isMovableToken(token)) {
+                    int count = isEmptyBlockToken(token) ? physicalEmptyBlockSize(emptyBlockSize(token), cursor[0]) : 1;
+                    int index = cursor[0] + count;
+                    cursor[0] = index % 41;
+                    cursor[1] += (index / 41) * 17;
+                }
+            }
+            for (PendingSlur pending : pendingSlurs) {
+                selectPageForSerializedToken(pending.page());
+                if (!append) restoreSpecialToken(pending.token());
+                else {
+                    Map<NoteSlot, NoteSlot> mapping = slotMaps.getOrDefault(pending.page(), Map.of());
+                    List<NoteSlot> slots = Arrays.stream(pending.token().substring(6).split(";"))
+                            .map(part -> part.split(",")).map(xy -> new NoteSlot(Integer.parseInt(xy[0]), Integer.parseInt(xy[1])))
+                            .map(mapping::get).filter(Objects::nonNull).toList();
+                    if (!slots.isEmpty()) restoreSpecialToken("BOGEN|" + slots.stream()
+                            .map(slot -> slot.column() + "," + slot.row()).collect(java.util.stream.Collectors.joining(";")));
+                }
+            }
+            selectPageForSerializedToken(activePage);
+            documentDirty = append;
+            if (!append) savedDocumentSnapshot = captureDocumentSnapshot();
+            return true;
+        } finally {
+            historySuspended = suspended;
         }
     }
 
@@ -4789,13 +5027,17 @@ public class Controller {
                 continue;
             }
 
-            try (InputStream is = getClass().getResourceAsStream("Bilder/" + fileName)) {
-                if (is == null) {
-                    System.err.println("Bild nicht gefunden: " + fileName + " (Pfad: Bilder/)");
+            var imageUrl = AppResources.find("Bilder/" + fileName);
+            if (imageUrl == null) {
+                System.err.println("Bild nicht gefunden: Bilder/" + fileName);
+                continue;
+            }
+            try (InputStream is = imageUrl.openStream()) {
+                javafx.scene.image.Image img = new javafx.scene.image.Image(is);
+                if (img.isError()) {
+                    System.err.println("Bild konnte nicht geladen werden: " + imageUrl + " – " + img.getException());
                     continue;
                 }
-
-                javafx.scene.image.Image img = new javafx.scene.image.Image(is);
                 ImageView iv = new ImageView(img);
 
                 // Größenbegrenzung & Verhalten

@@ -41,3 +41,5 @@ build/
 ### Lokale Build-/Verteilungsdateien ###
 BUILD_WINDOWS.txt
 logo.ico
+
+/.maven-cache/
