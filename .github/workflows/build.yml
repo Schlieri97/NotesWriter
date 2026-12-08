@@ -64,12 +64,16 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          java scripts/CreateWindowsIcon.java src/main/resources/com/code/noteswriter/logo.png target/windows-icon.ico
+          if ($LASTEXITCODE -ne 0) { throw 'Windows icon generation failed.' }
           New-Item -ItemType Directory -Force -Path dist\windows | Out-Null
           jpackage --type app-image --name SZ-Notenschreiber --app-version $env:APP_VERSION `
-            --icon logo.ico `
+            --icon target/windows-icon.ico `
             --runtime-image target\app `
             --module com.example.noteswriter/com.code.noteswriter.Main `
             --dest dist\windows
+          if ($LASTEXITCODE -ne 0) { throw 'Windows app packaging failed.' }
           Compress-Archive -Path dist\windows\SZ-Notenschreiber `
             -DestinationPath dist\SZ-Notenschreiber-${{ matrix.platform }}.zip
 
