@@ -136,6 +136,19 @@ startest du `.github/workflows/build-macos.yml` unter **Actions → Mac-App baue
 → Run workflow**. Beide Workflows stellen die fertigen Pakete als GitHub-
 Artifacts zum Download bereit.
 
+Beim Veröffentlichen eines Releases mit einem Tag wie **v1.0.1** startet
+**Release-Pakete bereitstellen** automatisch. Der Workflow baut den Stand dieses
+Tags für Windows, macOS Apple Silicon (`arm64`) und macOS Intel (`x86_64`).
+Erst wenn alle drei Builds erfolgreich sind, werden die Windows-ZIP und die
+beiden Mac-DMGs direkt unter **Assets** am Release angehängt. Der Tag muss zu
+`AppInfo.VERSION` passen. Während der Builds sind die Downloads noch nicht sichtbar.
+
+Nach dem Push dieser Workflows lässt sich ein vorhandenes Release auch über
+**Actions → Release-Pakete bereitstellen → Run workflow** ergänzen: den Branch
+mit dem neuen Workflow wählen und den Release-Tag, z. B. `v1.0.1`, eingeben.
+Der Code am Tag muss die benötigten Buildskripte enthalten. Erneute Läufe ersetzen
+die gleichnamigen Downloads dieses Releases; andere Versionen bleiben erhalten.
+
 ---
 
 ## 📂 Projektstruktur

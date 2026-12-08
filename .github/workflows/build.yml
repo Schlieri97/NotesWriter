@@ -2,8 +2,18 @@ name: Build desktop apps
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Release tag to build instead of the current branch
+        required: false
+        default: ''
+        type: string
   push:
     branches: [ main, master ]
+
+permissions:
+  contents: read
 
 jobs:
   package:
@@ -19,6 +29,9 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
 
       - name: Set up JDK 22
         uses: actions/setup-java@v4

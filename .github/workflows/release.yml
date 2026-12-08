@@ -1,0 +1,111 @@
+name: Release-Pakete bereitstellen
+run-name: Release-Pakete ${{ github.event.release.tag_name || inputs.tag }}
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Vorhandenes Release ergänzen (z. B. v1.0.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-packages-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Release und Versionsnummer prüfen
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Release-Tag prüfen
+        shell: bash
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo 'Der Release-Tag muss das Format v1.0.1 haben.' >&2
+            exit 1
+          }
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - name: Versionsnummer und vorhandenes Release prüfen
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -nE 's/.*String VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";.*/\1/p' src/main/java/com/code/noteswriter/AppInfo.java)"
+          [[ "$RELEASE_TAG" == "v$version" ]] || {
+            echo "Release-Tag $RELEASE_TAG passt nicht zu AppInfo.VERSION ($version)." >&2
+            exit 1
+          }
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Windows x86_64
+    needs: validate
+    uses: ./.github/workflows/build.yml
+    with:
+      release_tag: ${{ needs.validate.outputs.tag }}
+
+  macos:
+    name: macOS Intel und Apple Silicon
+    needs: validate
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      release_tag: ${{ needs.validate.outputs.tag }}
+
+  upload:
+    name: Alle drei Downloads am Release bereitstellen
+    needs: [validate, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Windows-Paket herunterladen
+        uses: actions/download-artifact@v8
+        with:
+          name: SZ-Notenschreiber-win64
+          path: artifacts/windows
+      - name: Apple-Silicon-Paket herunterladen
+        uses: actions/download-artifact@v8
+        with:
+          name: SZ-Notenschreiber-macOS-arm64
+          path: artifacts/arm64
+      - name: Intel-Mac-Paket herunterladen
+        uses: actions/download-artifact@v8
+        with:
+          name: SZ-Notenschreiber-macOS-x86_64
+          path: artifacts/x86_64
+      - name: Pakete prüfen und an das Release anhängen
+        shell: bash
+        run: |
+          shopt -s globstar nullglob
+          version="${RELEASE_TAG#v}"
+          windows=(artifacts/windows/**/SZ-Notenschreiber-win64.zip)
+          arm=(artifacts/arm64/**/SZ-Notenschreiber-"$version"-arm64.dmg)
+          intel=(artifacts/x86_64/**/SZ-Notenschreiber-"$version"-x86_64.dmg)
+          [[ ${#windows[@]} == 1 && ${#arm[@]} == 1 && ${#intel[@]} == 1 ]] || {
+            echo 'Es müssen genau ein Windows-Paket und beide Mac-Pakete vorliegen.' >&2
+            exit 1
+          }
+          mkdir -p release-assets
+          cp -- "${windows[0]}" "release-assets/SZ-Notenschreiber-$version-Windows-x86_64.zip"
+          cp -- "${arm[0]}" "release-assets/SZ-Notenschreiber-$version-macOS-arm64.dmg"
+          cp -- "${intel[0]}" "release-assets/SZ-Notenschreiber-$version-macOS-x86_64.dmg"
+          gh release upload "$RELEASE_TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
