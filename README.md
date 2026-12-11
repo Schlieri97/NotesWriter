@@ -62,6 +62,32 @@ gewählt, da sich verschiedene Griffe derselben Tonhöhe akustisch nicht untersc
 
 ---
 
+## GoodNotes-Exporte und Scans importieren
+
+Unter **Weitere Aktionen → Scan importieren** ein PNG-, JPG- oder TIFF-Bild
+oder ein PDF auswählen. Pro `.sz`-Datei passt eine Doppelseite oder ein Paar
+Einzelseiten in den Editor. Bei einem PDF mit mehreren Seiten lässt sich die
+gewünschte Seite oder ein Bereich wie `3-4` auswählen.
+
+Die Vorlage muss aufrecht stehen, eng an den Papierkanten zugeschnitten sein
+und das 41er-Griffraster mit sieben Griffzeilen pro Seite zeigen. Der Import
+erkennt ausgefüllte Griffe, Striche, Wiederholungszeichen und einige Zusätze
+wie kurze oder lange Noten und Bögen. Offene Griffe zwischen ausgefüllten
+Griffen werden aus dem Zusammenhang abgeleitet. Ist ein Lochmuster nicht
+eindeutig einem Ton zuzuordnen, bleibt es als Griffbild erhalten.
+
+In der Vorschau lassen sich erkannte Texte anhand des Originals korrigieren.
+Nach der Übernahme sind Griffe, Texte und Wiederholungszeichen im Editor
+bearbeitbar. Die Übernahme ersetzt die beiden aktuellen Seiten und lässt sich
+mit **Strg+Z** rückgängig machen. Anschließend wie gewohnt als `.sz` speichern.
+
+Die Erkennung läuft lokal. Unter Windows verwendet sie die installierte
+Windows-Texterkennung. Unter macOS setzt die Texterkennung **Tesseract** mit
+passenden Sprachdaten voraus, etwa `deu` für Deutsch. Für PDF-Dateien wird dort
+außerdem **Poppler** (`pdftoppm`) benötigt.
+
+---
+
 ## Speichern und Blöcke bearbeiten
 
 Notenschriften werden mit der Endung **.sz** gespeichert. Der **linke Marschname**

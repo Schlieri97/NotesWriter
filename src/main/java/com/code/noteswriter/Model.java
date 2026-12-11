@@ -1,9 +1,11 @@
 package com.code.noteswriter;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
 public class Model {
+    static final String CUSTOM_GRIP_PREFIX = "GRIFF_";
     private final Map<String, boolean[]> griffTabellen;
 
     public Model() {
@@ -49,6 +51,40 @@ public class Model {
     }
 
     public boolean[] getGriff(String note) {
+        String base = note.endsWith("_Oktav") ? note.substring(0, note.length() - 6) : note;
+        if (isCustomGrip(base)) {
+            boolean[] holes = new boolean[7];
+            for (int i = 0; i < holes.length; i++) {
+                holes[i] = base.charAt(CUSTOM_GRIP_PREFIX.length() + i) == '1';
+            }
+            return holes;
+        }
         return griffTabellen.getOrDefault(note, new boolean[7]);
+    }
+
+    static boolean isCustomGrip(String base) {
+        return base.matches(CUSTOM_GRIP_PREFIX + "[01]{7}");
+    }
+
+    String scannedNote(boolean[] holes, boolean octave, NoteModifier articulation) {
+        var matches = griffTabellen.entrySet().stream()
+                .filter(entry -> entry.getKey().endsWith("_Oktav") == octave)
+                .filter(entry -> Arrays.equals(entry.getValue(), holes))
+                .map(Map.Entry::getKey).toList();
+        String base;
+        if (matches.size() == 1) {
+            base = matches.getFirst();
+            if (octave) base = base.substring(0, base.length() - 6);
+        } else {
+            StringBuilder custom = new StringBuilder(CUSTOM_GRIP_PREFIX);
+            for (boolean hole : holes) custom.append(hole ? '1' : '0');
+            base = custom.toString();
+        }
+        NoteModifier modifier = !octave ? articulation : switch (articulation) {
+            case LANG -> NoteModifier.OKTAV_LANG;
+            case KURZ -> NoteModifier.OKTAV_KURZ;
+            default -> NoteModifier.OKTAV;
+        };
+        return base + "|" + modifier;
     }
 }

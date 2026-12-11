@@ -4,6 +4,7 @@ import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
 import javafx.beans.binding.Bindings;
+import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
@@ -174,6 +175,8 @@ public class Controller {
     private Button undoButton;
     @FXML
     private Button redoButton;
+    @FXML
+    private Button scanImportButton;
     @FXML
     private TextField leftCircleText, rightCircleText, leftMarchText, rightMarchText, freeTextInput;
 
@@ -534,6 +537,8 @@ public class Controller {
         styleButtonsOtherButtons(undoButton);
         styleButtonsOtherButtons(redoButton);
         styleButtonsOtherButtons(Wiederholungszeichen);
+        styleButtonsOtherButtons(scanImportButton);
+        scanImportButton.setTooltip(new Tooltip("Griffnoten, Wiederholungen und Text aus einem Scan übernehmen"));
         styleButtonsOtherButtons(pauseStrokeButton);
         styleButtonsOtherButtons(addFreeTextButton);
         styleButtonsOtherButtons(emptyBlockButton);
@@ -3613,6 +3618,28 @@ public class Controller {
         paste.setDisable(!hasCopiedBlock());
         paste.setOnAction(event -> pasteCopiedBlock());
         menu.getItems().addAll(copy, paste, clear, delete, new SeparatorMenuItem(), slur);
+        if (selectedNoteContainers.size() == 1) {
+            StackPane note = selectedNoteContainers.iterator().next();
+            if (attachedRepeat(tokenForGridNode(note)) != null) {
+                Menu repeat = new Menu("Wiederholungszeichen am Griff");
+                for (Wiederholungsart style : Wiederholungsart.values()) {
+                    MenuItem option = new MenuItem(switch (style) {
+                        case ANFANG -> "Wiederholungsanfang";
+                        case MITTE -> "Wiederholungsmitte";
+                        case ENDE -> "Wiederholungsende";
+                        case EINZELSTRICH -> "Normaler Strich";
+                        case DOPPELSTRICH -> "Doppelstrich";
+                        case GESTRICHELT -> "Gestrichelter Strich";
+                    });
+                    option.setOnAction(event -> changeAttachedRepeat(note, style));
+                    repeat.getItems().add(option);
+                }
+                MenuItem remove = new MenuItem("Zeichen entfernen");
+                remove.setOnAction(event -> changeAttachedRepeat(note, null));
+                repeat.getItems().addAll(new SeparatorMenuItem(), remove);
+                menu.getItems().add(repeat);
+            }
+        }
         activeContextMenu = menu;
         menu.setOnHidden(event -> activeContextMenu = null);
         menu.show(pageCanvas, screenX, screenY);
@@ -3690,7 +3717,7 @@ public class Controller {
     private boolean isNoteToken(String token) {
         if (token == null) return false;
         String base = token.split("\\|", 2)[0];
-        return NOTE_KEYS.containsValue(base);
+        return NOTE_KEYS.containsValue(base) || Model.isCustomGrip(base);
     }
 
     private boolean isEmptyBlockToken(String token) {
@@ -3811,17 +3838,28 @@ public class Controller {
         }
 
         if (!isNoteToken(token)) return;
-        String[] parts = token.split("\\|", 2);
+        String[] parts = token.split("\\|", 3);
         String baseNote = parts[0];
         NoteModifier modifier = NoteModifier.NORMAL;
-        if (parts.length == 2) {
+        if (parts.length >= 2) {
             try {
                 modifier = NoteModifier.valueOf(parts[1]);
             } catch (IllegalArgumentException ignored) {
                 // Alte oder unbekannte Dateien werden als normale Note geladen.
             }
         }
-        addNote(baseNote, modifier);
+        addNote(baseNote, modifier, attachedRepeat(token));
+    }
+
+    private Wiederholungsart attachedRepeat(String token) {
+        if (!isNoteToken(token)) return null;
+        String[] parts = token.split("\\|", 3);
+        if (parts.length < 3) return null;
+        try {
+            return Wiederholungsart.valueOf(parts[2]);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     private void removeSlursForGrid(GridPane grid) {
@@ -3884,7 +3922,7 @@ public class Controller {
                 activeGridPane = target.grid();
                 rowOffset = target.row();
                 columnOffset = target.column();
-                addNote(baseNote, modifier);
+                addNote(baseNote, modifier, attachedRepeat(tokenForGridNode(target.container())));
             }
 
             activeGridPane = oldActiveGrid;
@@ -3994,6 +4032,10 @@ public class Controller {
     }
 
     private void addNote(String baseNote, NoteModifier modifier) {
+        addNote(baseNote, modifier, null);
+    }
+
+    private void addNote(String baseNote, NoteModifier modifier, Wiederholungsart repeat) {
 
         String finalNoteName = baseNote;
         // Oktav-Modifier sollten die Oktav-Griffbildung verwenden
@@ -4002,7 +4044,7 @@ public class Controller {
         }
 
         boolean[] griff = model.getGriff(finalNoteName);
-        drawGriffOnGrid(griff, baseNote, finalNoteName, modifier);
+        drawGriffOnGrid(griff, baseNote + "|" + modifier.name(), modifier, repeat);
     }
 
     private void styleButtonsOtherButtons(Button button) {
@@ -4218,7 +4260,7 @@ public class Controller {
     }
 
     // Zeichne die neue Note in einer neuen Spalte (basierend auf columnOffset und rowOffset)
-    private void drawGriffOnGrid(boolean[] griff, String baseNote, String finalNoteName, NoteModifier modifier) {
+    private void drawGriffOnGrid(boolean[] griff, String noteToken, NoteModifier modifier, Wiederholungsart repeat) {
 
         if (rowOffset >= 119) {
             reportInsertionFailure("Diese Seite ist voll. Bitte die andere Seite wählen.");
@@ -4245,12 +4287,12 @@ public class Controller {
             }
 
             // UserData: baseNote|Modifier - wird zum Speichern/ Laden verwendet
-            ellipse.setUserData(baseNote + "|" + modifier.name());
+            ellipse.setUserData(noteToken);
 
             if (i == 0) {
                 noteContainer = new StackPane();
                 noteContainer.setAlignment(Pos.CENTER);
-                noteContainer.setUserData(baseNote + "|" + modifier.name());
+                noteContainer.setUserData(repeat == null ? noteToken : noteToken + "|" + repeat.name());
                 installNoteSelectionHandler(noteContainer, noteContainer, activeGridPane);
                 noteContainer.getChildren().add(ellipse);
 
@@ -4284,9 +4326,35 @@ public class Controller {
             installNoteSelectionHandler(ellipse, noteContainer, activeGridPane);
         }
 
+        if (repeat != null) drawAttachedRepeat(noteContainer, repeat);
         advanceGridPosition();
 
         activeGridPane.setHgap(5.5);
+    }
+
+    private void drawAttachedRepeat(StackPane note, Wiederholungsart repeat) {
+        StackPane marker = createRepeatMarker(repeat);
+        Pane holes = (Pane) marker.getChildren().getFirst();
+        // Keep the decorative holes as layout anchors for the repeat lines.
+        holes.setOpacity(0);
+        marker.setManaged(false);
+        marker.setMouseTransparent(true);
+        marker.resize(NOTE_SLOT_WIDTH, 87);
+        marker.layoutXProperty().bind(note.widthProperty().subtract(NOTE_SLOT_WIDTH).divide(2));
+        marker.setViewOrder(-1);
+        note.getChildren().add(marker);
+        marker.getProperties().put("attachedRepeat", true);
+    }
+
+    private void changeAttachedRepeat(StackPane note, Wiederholungsart repeat) {
+        String oldToken = tokenForGridNode(note);
+        String[] parts = oldToken.split("\\|", 3);
+        String token = parts[0] + "|" + parts[1] + (repeat == null ? "" : "|" + repeat.name());
+        if (token.equals(oldToken)) return;
+        markDocumentDirty();
+        note.setUserData(token);
+        note.getChildren().removeIf(child -> Boolean.TRUE.equals(child.getProperties().get("attachedRepeat")));
+        if (repeat != null) drawAttachedRepeat(note, repeat);
     }
 
     private List<Node> fillRemainingRowsWithCisDes(GridPane grid, int startRow, int startCol) {
@@ -4834,6 +4902,147 @@ public class Controller {
             return true;
         }
         return false;
+    }
+
+    @FXML
+    private void handleScanImport() {
+        Window owner = scanImportButton.getScene().getWindow();
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("GoodNotes-Export oder gescannte Notenseite auswählen");
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Scans und PDF", "*.png", "*.jpg", "*.jpeg", "*.tif", "*.tiff", "*.pdf"),
+                new FileChooser.ExtensionFilter("Bilder", "*.png", "*.jpg", "*.jpeg", "*.tif", "*.tiff"),
+                new FileChooser.ExtensionFilter("PDF-Dateien", "*.pdf"));
+        List<File> files = chooser.showOpenMultipleDialog(owner);
+        if (files == null || files.isEmpty()) return;
+        List<java.nio.file.Path> paths = files.stream().map(File::toPath).toList();
+        boolean pdf = paths.stream().anyMatch(ScanImport::isPdf);
+        if (paths.size() > 2 || (pdf && paths.size() > 1)) {
+            showScanError(owner, "Bitte eine PDF-Datei, ein Bild einer Doppelseite oder bis zu zwei Einzelbilder auswählen.");
+            return;
+        }
+        int[] range = {1, 1};
+        if (pdf) {
+            TextInputDialog pages = new TextInputDialog("1");
+            pages.initOwner(owner);
+            pages.setTitle("PDF-Seiten auswählen");
+            pages.setHeaderText("Eine PDF-Seite oder zwei aufeinanderfolgende PDF-Einzelseiten auswählen");
+            pages.setContentText("Seitenangabe, zum Beispiel 1 oder 1-2");
+            var selection = pages.showAndWait();
+            if (selection.isEmpty()) return;
+            String value = selection.get().strip();
+            if (!value.matches("[1-9][0-9]{0,5}(\\s*[-–]\\s*[1-9][0-9]{0,5})?")) {
+                showScanError(owner, "Bitte eine gültige Seitenzahl oder einen Bereich wie 1-2 eingeben.");
+                return;
+            }
+            String[] parts = value.split("\\s*[-–]\\s*");
+            range[0] = Integer.parseInt(parts[0]);
+            if (parts.length == 2) range[1] = Integer.parseInt(parts[1]) - range[0] + 1;
+            if (range[1] < 1 || range[1] > 2) {
+                showScanError(owner, "Bitte höchstens zwei aufeinanderfolgende PDF-Seiten auswählen.");
+                return;
+            }
+        }
+
+        Task<ScanImport.Result> task = new Task<>() {
+            @Override
+            protected ScanImport.Result call() throws IOException, InterruptedException {
+                return ScanImport.read(paths, range[0], range[1]);
+            }
+        };
+        task.setOnSucceeded(event -> {
+            resetScanImportButton();
+            if (!owner.isShowing()) return;
+            ScanImport.Result result = task.getValue();
+            if (result.pages().stream().allMatch(page -> page.grips().cells().isEmpty() && page.texts().isEmpty())) {
+                showScanError(owner, "Im Raster wurden keine ausgefüllten Griffe, Zeichen oder Texte gefunden.");
+                return;
+            }
+            ScanImportDialog.review(owner, result).ifPresent(this::importScanPages);
+        });
+        task.setOnFailed(event -> {
+            resetScanImportButton();
+            if (!owner.isShowing()) return;
+            Throwable failure = task.getException();
+            showScanError(owner, failure instanceof IOException ? failure.getMessage() : "Der Scan konnte nicht gelesen werden.");
+        });
+        scanImportButton.setDisable(true);
+        scanImportButton.setText("Scan wird gelesen …");
+        Thread worker = new Thread(task, "noteswriter-scan-import");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void resetScanImportButton() {
+        scanImportButton.setDisable(false);
+        scanImportButton.setText("Scan importieren");
+    }
+
+    private void showScanError(Window owner, String message) {
+        Alert alert = new Alert(Alert.AlertType.ERROR, message);
+        alert.initOwner(owner);
+        alert.setTitle("Scan-Import");
+        alert.setHeaderText("Der Scan konnte nicht übernommen werden");
+        alert.showAndWait();
+    }
+
+    void importScanPages(List<ScanImport.Page> pages) {
+        recordUndoCheckpoint();
+        boolean suspended = historySuspended;
+        historySuspended = true;
+        try {
+            clearAllPagesBeforeOverwrite();
+            for (int pageIndex = 0; pageIndex < pages.size(); pageIndex++) {
+                selectPage(pageIndex == 0 ? Gridpane1 : Gridpane2);
+                ScanImport.Page page = pages.get(pageIndex);
+                List<FingeringScan.Cell> cells = page.grips().cells();
+                if (!cells.isEmpty()) {
+                    int lastNoteRow = cells.getLast().row();
+                    int index = 0;
+                    for (int row = 0; row <= lastNoteRow; row++) {
+                        if (cells.get(index).row() > row) {
+                            restoreSpecialToken("POSITION|0|" + scanGridRow(row));
+                            addEmptyBlock();
+                        }
+                        while (index < cells.size() && cells.get(index).row() == row) {
+                            FingeringScan.Cell cell = cells.get(index++);
+                            restoreSpecialToken("POSITION|" + cell.column() + "|" + scanGridRow(row));
+                            appendSerializedToken(cell.token());
+                        }
+                    }
+                }
+                int nextColumn = columnOffset;
+                int nextRow = rowOffset;
+                for (FingeringScan.Pause pause : page.grips().pauses()) {
+                    restoreSpecialToken("POSITION|" + pause.column() + "|" + scanGridRow(pause.row()));
+                    addPauseStroke();
+                }
+                columnOffset = nextColumn;
+                rowOffset = nextRow;
+                syncActivePageOffset();
+                for (FingeringScan.Slur slur : page.grips().slurs()) {
+                    StringJoiner slots = new StringJoiner(";", "BOGEN|", "");
+                    for (int col = slur.firstColumn(); col <= slur.lastColumn(); col++) {
+                        slots.add(col + "," + scanGridRow(slur.row()));
+                    }
+                    restoreSpecialToken(slots.toString());
+                }
+                for (ScanImport.TextLine text : page.texts()) {
+                    double x = (pageIndex + (double) text.x() / FingeringScan.WIDTH) * PAGE_WIDTH / 2;
+                    double y = (double) text.baseline() / FingeringScan.HEIGHT * PAGE_HEIGHT;
+                    addTextAnnotation(text.text(), new Point2D(x, y), text.size());
+                }
+            }
+            selectPage(Gridpane1);
+            documentDirty = true;
+            keyboardStatus.setText("Scan übernommen. Griffe, Zeichen und Texte können bearbeitet werden.");
+        } finally {
+            historySuspended = suspended;
+        }
+    }
+
+    private static int scanGridRow(int row) {
+        return 1 + row * 17;
     }
 
     @FXML

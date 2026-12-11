@@ -87,6 +87,43 @@ class KeyboardAndExportTest {
     }
 
     @Test
+    void importedGripsAndAttachedRepeatsSurviveUndoAndSzRoundTrip() throws Exception {
+        onFx(() -> {
+            tap(KeyCode.D);
+            String grip = "GRIFF_1001001|KURZ|ANFANG";
+            var scan = new FingeringScan.Page(null, null, List.of(
+                    new FingeringScan.Cell(0, 2, grip),
+                    new FingeringScan.Cell(2, 1, "A|NORMAL"),
+                    new FingeringScan.Cell(2, 2, "WIEDERHOLUNG|ENDE")),
+                    List.of(new FingeringScan.Pause(2, 1)), List.of(), List.of(), 1);
+            controller.importScanPages(List.of(new ScanImport.Page(scan,
+                    List.of(new ScanImport.TextLine("Kurze Pause", 210, 405, 20)))));
+            StackPane note = slot(controller.Gridpane1, grip);
+            assertPosition(note, 2, 1);
+            assertPosition(slot(controller.Gridpane1, "A|NORMAL"), 1, 35);
+            List<Node> repeatLines = new ArrayList<>();
+            call("collectRepeatLines", note, repeatLines);
+            assertEquals(2, repeatLines.size());
+
+            StringWriter buffer = new StringWriter();
+            BufferedWriter writer = new BufferedWriter(buffer);
+            call("writePositionedGridTokens", writer, "Seite1", controller.Gridpane1);
+            call("writeAnnotations", writer, "Seite1", controller.Gridpane1);
+            writer.flush();
+            assertTrue(buffer.toString().contains(grip));
+            assertTrue(buffer.toString().contains("PAUSENSTRICH"));
+
+            call("handleUndoAction", (Object) null);
+            assertEquals(List.of("D|NORMAL"), tokens(controller.Gridpane1));
+            call("loadDocument", new java.io.BufferedReader(new java.io.StringReader(buffer.toString())), false);
+            assertPosition(slot(controller.Gridpane1, grip), 2, 1);
+            Pane annotations = (Pane) root.lookup("#annotationOverlay");
+            assertTrue(annotations.getChildren().stream().anyMatch(node -> node instanceof Text text
+                    && "Kurze Pause".equals(text.getText())));
+        });
+    }
+
+    @Test
     void microphoneInsertsOnlyStableSupportedNotesOnActivePage() throws Exception {
         onFx(() -> {
             controller.acceptMicrophoneReading(new MicrophoneInput.Reading(1479.98, 79, false));

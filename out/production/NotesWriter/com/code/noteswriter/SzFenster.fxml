@@ -229,6 +229,7 @@
                     <Label text="Weitere Aktionen" style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #37474F;" />
                     <Button fx:id="Speichern" text="Speichern" onAction="#handleSaveToFile" />
                     <Button fx:id="Laden" text="Laden" onAction="#handleLoadChoice" />
+                    <Button fx:id="scanImportButton" text="Scan importieren" onAction="#handleScanImport" />
                     <Button fx:id="printGridPaneButton" onAction="#handlePrintGridPaneAction" text="Drucken / PDF exportieren" />
                 </VBox>
             </content>
