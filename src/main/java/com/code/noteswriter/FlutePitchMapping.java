@@ -1,5 +1,6 @@
 package com.code.noteswriter;
 
+import java.util.ArrayList;
 import java.util.List;
 
 final class FlutePitchMapping {
@@ -24,6 +25,12 @@ final class FlutePitchMapping {
     private static final List<String> BASE = List.of("Cis_Des", "D", "Dis_Es", "E", "F", "Fis_Ges", "G",
             "Gis_As", "A", "Ais_B", "H", "C1", "Cis_Des1", "D1", "Dis_Es1", "E1", "F1",
             "Fis_Ges1", "G1", "Gis_As1", "A1");
+
+    static List<String> fingerings() {
+        List<String> fingerings = new ArrayList<>(BASE);
+        fingerings.add(fingerings.indexOf("F") + 1, "F_1");
+        return List.copyOf(fingerings);
+    }
 
     static Note forMidi(int midi) {
         // In this chart "Oktav" marks the LOWER register, confirmed by the

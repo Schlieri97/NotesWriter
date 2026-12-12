@@ -103,6 +103,10 @@ bei Platzmangel wird der gesamte Vorgang mit einer Meldung abgebrochen.
 **Weitere Aktionen → Neues Fenster öffnen** startet eine unabhängige Instanz mit
 einem leeren Dokument. In beiden Fenstern lassen sich Notenschriften separat öffnen und speichern.
 
+**Weitere Aktionen → 1. Flöte → 3. Flöte (Oktave tiefer)** zeigt die umgewandelten Griffe
+neben der vorhandenen rechten Notenseite. Ton und Variante lassen sich in der Vorschau ändern.
+Die Einfügestelle im Notenbild anklicken oder aus der Liste wählen und dann **Noten einfügen** drücken.
+
 Mit gedrückter Maustaste einen Auswahlrahmen um einen Block ziehen. Anschließend
 **Rechtsklick → Block kopieren** oder **Strg+C** verwenden. **Strg+V** fügt den
 Block am Ende der aktiven Seite ein, auch in einer anderen Instanz. Notenvarianten, Wiederholungen, ausgewählte

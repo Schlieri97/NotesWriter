@@ -10,6 +10,7 @@ import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.print.PageLayout;
 import javafx.print.PageOrientation;
 import javafx.print.Paper;
@@ -56,6 +57,7 @@ public class Controller {
     @FXML private Button microphoneOverlayButton;
     private MicrophoneInput microphone;
     private String lastMicrophoneDetection;
+    private boolean reviewingThirdFlute;
 
     private void setupMicrophone() {
         if (microphoneDevice == null) return;
@@ -94,6 +96,7 @@ public class Controller {
     }
 
     void acceptMicrophoneReading(MicrophoneInput.Reading reading) {
+        if (reviewingThirdFlute) return;
         if (reading.midi() < 0) {
             microphoneStatus.setText(lastMicrophoneDetection == null
                     ? "Bereit – bitte einen einzelnen Ton spielen."
@@ -192,6 +195,9 @@ public class Controller {
     private static final double ACTIVE_PAGE_INDICATOR_INSET = 10.0;
     private static final double ACTIVE_PAGE_INDICATOR_GAP = 10.0;
     private static final double NOTE_SLOT_WIDTH = 8.4;
+    private static final int GRID_COLUMNS = 41;
+    private static final int GRID_ROW_STRIDE = 17;
+    private static final int GRID_CAPACITY = GRID_COLUMNS * 7;
     private static final double NOTE_GAP = 5.5;
     private static final String EMPTY_BLOCK = "LEERBLOCK";
     private static final String EMPTY_BLOCK_OWNER = "emptyBlockOwner";
@@ -567,7 +573,7 @@ public class Controller {
         leftPageButton.setTooltip(new Tooltip("Linke Notenseite aktivieren"));
         rightPageButton.setTooltip(new Tooltip("Rechte Notenseite aktivieren"));
         copyThirdFluteButton.setTooltip(new Tooltip(
-                "Noten von links nach rechts kopieren und wenn möglich eine Oktave tiefer setzen"));
+                "Oktavierte Noten prüfen und an einer Stelle auf der rechten Seite einfügen"));
         newWindowButton.setTooltip(new Tooltip("Eine unabhängige NotesWriter-Instanz mit leerer Notenschrift öffnen"));
         undoButton.setTooltip(new Tooltip("Letzte Änderung rückgängig machen (Strg+Z)"));
         redoButton.setTooltip(new Tooltip("Rückgängig gemachte Änderung wiederherstellen (Strg+Umschalt+Z)"));
@@ -712,8 +718,8 @@ public class Controller {
                 • Escape hebt eine Auswahl auf, ohne Elemente zu löschen.
 
                 Blöcke kopieren
-                • Unter „Weitere Aktionen“ kopiert „1. Flöte → 3. Flöte (Oktave tiefer)“ die linke Stimme nach rechts.
-                  Töne ohne passenden tieferen Griff behalten ihre ursprüngliche Höhe.
+                • Unter „Weitere Aktionen“ öffnet „1. Flöte → 3. Flöte (Oktave tiefer)“ eine Vorschau.
+                  Dort kannst du Töne ändern und die Einfügestelle auf der rechten Seite auswählen.
                 • Einen Auswahlrahmen mit gedrückter linker Maustaste um die gewünschten Elemente ziehen.
                 • Rechtsklick → „Block kopieren“ oder Strg+C kopiert die Auswahl.
                 • Strg+V fügt sie am Ende der aktiven Seite ein, auch in einem anderen NotesWriter-Fenster.
@@ -2771,6 +2777,10 @@ public class Controller {
     }
 
     private Pane createCisDesFingering() {
+        return createFingering("Cis_Des", "Cis_Des|NORMAL");
+    }
+
+    private Pane createFingering(String noteName, String token) {
         // Feste Zeichenfläche statt einer verschachtelten GridPane: Die
         // Cystest-Löcher können damit keine Parent-Zeilen verschieben.
         Pane fingering = new Pane();
@@ -2780,10 +2790,10 @@ public class Controller {
         fingering.setPickOnBounds(false);
         fingering.setMouseTransparent(true);
 
-        boolean[] cisDesGriff = model.getGriff("Cis_Des");
+        boolean[] holes = model.getGriff(noteName);
         double[] holeY = {4.5, 16.5, 28.5, 46.5, 58.5, 70.5, 82.5};
-        for (int i = 0; i < cisDesGriff.length; i++) {
-            Ellipse ellipse = createGriffEllipse(cisDesGriff[i], "Cis_Des|NORMAL");
+        for (int i = 0; i < holes.length; i++) {
+            Ellipse ellipse = createGriffEllipse(holes[i], token);
             ellipse.setLayoutX(NOTE_SLOT_WIDTH / 2.0);
             ellipse.setLayoutY(holeY[i]);
             fingering.getChildren().add(ellipse);
@@ -4180,56 +4190,210 @@ public class Controller {
             return;
         }
 
-        if (!Gridpane2.getChildren().isEmpty() || pauseMarkers.stream().anyMatch(marker -> marker.grid == Gridpane2)) {
-            ButtonType cancel = new ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE);
-            ButtonType replace = new ButtonType("Ersetzen");
-            Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
-                    "Die Noten und Zeichen auf der rechten Seite werden durch die Stimme der 3. Flöte ersetzt.",
-                    cancel, replace);
-            alert.setTitle("3. Flöte übernehmen");
-            alert.setHeaderText("Rechte Notenseite ersetzen?");
-            alert.initOwner(copyThirdFluteButton.getScene().getWindow());
-            if (alert.showAndWait().orElse(cancel) != replace) return;
-            source = collectGridTokens(Gridpane1);
+        List<SerializedGridToken> target = collectGridTokens(Gridpane2);
+        List<String> converted = source.stream().map(entry -> lowerNoteToken(entry.token())).toList();
+        int end = gridIndex(columnOffset2, rowOffset2);
+        reviewingThirdFlute = true;
+        try {
+            WritableImage score = snapshotPageForPrint();
+            Rectangle2D rightPage = new Rectangle2D(PAGE_WIDTH / 2, 0, PAGE_WIDTH / 2, PAGE_HEIGHT);
+            FluteConversionDialog.review(copyThirdFluteButton.getScene().getWindow(), converted, FlutePitchMapping.fingerings(),
+                            pitch -> !NO_OKTAV_NOTES.contains(pitch), this::conversionFingering, score, rightPage,
+                            fluteInsertionPoints(target, end), point -> planFluteInsertion(source, target, point) != null)
+                    .ifPresent(result -> insertThirdFlute(source, target, result));
+        } finally {
+            reviewingThirdFlute = false;
         }
+    }
+
+    private Node conversionFingering(String token) {
+        String[] parts = token.split("\\|", 3);
+        NoteModifier modifier = serializedModifier(parts);
+        Pane fingering = createFingering(parts[0] + (modifier.isOctave() ? "_Oktav" : ""), token);
+        if (modifier.isOctave()) {
+            Text octave = new Text(0, 40, "x");
+            octave.setFont(Font.font("Arial", FontWeight.BOLD, 12));
+            fingering.getChildren().add(octave);
+        }
+        fingering.setScaleX(0.65);
+        fingering.setScaleY(0.65);
+        return new Group(fingering);
+    }
+
+    private List<FluteConversionDialog.InsertionPoint> fluteInsertionPoints(List<SerializedGridToken> target, int cursor) {
+        List<FluteConversionDialog.InsertionPoint> points = new ArrayList<>();
+        SerializedGridToken previous = null;
+        for (int i = 0; i < target.size(); i++) {
+            SerializedGridToken entry = target.get(i);
+            if (entry.pause()) continue;
+            Point2D point = fluteSlotPosition(Gridpane2, entry);
+            String label = "Vor Zeile " + (1 + (entry.row() - 1) / GRID_ROW_STRIDE) + ", Platz " + (1 + entry.column());
+            int index = i;
+            while (index > 0 && target.get(index - 1).pause()
+                    && gridIndex(target.get(index - 1)) == gridIndex(entry)) index--;
+            if (previous != null && !isEmptyBlockToken(previous.token())) {
+                int afterPrevious = Math.max(endOfGridEntry(previous), endOfGridEntry(target.get(index - 1)));
+                if (afterPrevious < gridIndex(entry) || previous.row() != entry.row()) {
+                    String after = "Nach Zeile " + (1 + (previous.row() - 1) / GRID_ROW_STRIDE)
+                            + ", Platz " + (1 + previous.column());
+                    points.add(new FluteConversionDialog.InsertionPoint(index, afterPrevious, after, fluteEntryEnd(previous)));
+                }
+            }
+            points.add(new FluteConversionDialog.InsertionPoint(index, gridIndex(entry), label, point.add(-3, 42)));
+            previous = entry;
+        }
+        Point2D end = previous == null ? new Point2D(Gridpane2.getLayoutX(), Gridpane2.getLayoutY() + 42)
+                : fluteEntryEnd(previous);
+        int start = Math.max(cursor, target.stream().mapToInt(this::endOfGridEntry).max().orElse(0));
+        points.add(new FluteConversionDialog.InsertionPoint(target.size(), start, "Am Ende einfügen", end));
+        return points;
+    }
+
+    private Point2D fluteEntryEnd(SerializedGridToken entry) {
+        int last = endOfGridEntry(entry) - 1;
+        var cell = new SerializedGridToken(entry.token(), last % GRID_COLUMNS,
+                1 + last / GRID_COLUMNS * GRID_ROW_STRIDE, false);
+        return fluteSlotPosition(Gridpane2, cell).add(NOTE_SLOT_WIDTH + NOTE_GAP / 2, 42);
+    }
+
+    private Point2D fluteSlotPosition(GridPane grid, SerializedGridToken entry) {
+        Node slot = findGridSlotNode(grid, entry.column(), entry.row());
+        Bounds bounds = slot.getBoundsInParent();
+        return grid.localToParent(bounds.getMinX(), bounds.getMinY());
+    }
+
+    private static int gridIndex(SerializedGridToken entry) {
+        return gridIndex(entry.column(), entry.row());
+    }
+
+    private static int gridIndex(int column, int row) {
+        return (row - 1) / GRID_ROW_STRIDE * GRID_COLUMNS + column;
+    }
+
+    private record FluteInsertion(List<SerializedGridToken> entries, int end) { }
+
+    private FluteInsertion planFluteInsertion(List<SerializedGridToken> source, List<SerializedGridToken> target,
+                                             FluteConversionDialog.InsertionPoint point) {
+        int index = point.index();
+        int start = point.start();
+        List<SerializedGridToken> plan = new ArrayList<>(target.subList(0, index));
+        int origin = target.isEmpty() && start == 0 ? 0 : gridIndex(source.getFirst());
+        int afterSource = placeFluteEntries(plan, source, start - origin, start);
+        if (afterSource < 0) return null;
+        List<SerializedGridToken> remaining = target.subList(index, target.size());
+        int shift = remaining.isEmpty() ? 0 : Math.max(0, afterSource - gridIndex(remaining.getFirst()));
+        int afterTarget = placeFluteEntries(plan, remaining, shift, afterSource);
+        return afterTarget < 0 ? null : new FluteInsertion(plan, afterTarget);
+    }
+
+    private int placeFluteEntries(List<SerializedGridToken> plan, List<SerializedGridToken> entries,
+                                  int shift, int cursor) {
+        for (SerializedGridToken entry : entries) {
+            int position = Math.max(cursor, gridIndex(entry) + shift);
+            int column = position % GRID_COLUMNS;
+            int row = 1 + position / GRID_COLUMNS * GRID_ROW_STRIDE;
+            if (entry.pause() && column == 0 && position != 0
+                    && (entry.column() == GRID_COLUMNS || position == GRID_CAPACITY)) {
+                column = GRID_COLUMNS;
+                row -= GRID_ROW_STRIDE;
+            }
+            SerializedGridToken placed = new SerializedGridToken(entry.token(), column, row, entry.pause());
+            cursor = endOfGridEntry(placed);
+            if (gridIndex(0, row) >= GRID_CAPACITY || cursor > GRID_CAPACITY) return -1;
+            plan.add(placed);
+        }
+        return cursor;
+    }
+
+    private int endOfGridEntry(SerializedGridToken entry) {
+        int position = gridIndex(entry);
+        if (entry.pause()) return position;
+        return position + (isEmptyBlockToken(entry.token())
+                ? physicalEmptyBlockSize(emptyBlockSize(entry.token()), entry.column()) : 1);
+    }
+
+    private void insertThirdFlute(List<SerializedGridToken> source, List<SerializedGridToken> target,
+                                  FluteConversionDialog.Result result) {
+        int index = result.insertionPoint().index();
+        List<SerializedGridToken> edited = new ArrayList<>();
+        for (int i = 0; i < source.size(); i++) {
+            SerializedGridToken original = source.get(i);
+            edited.add(new SerializedGridToken(result.tokens().get(i), original.column(), original.row(), original.pause()));
+        }
+        FluteInsertion insertion = planFluteInsertion(edited, target, result.insertionPoint());
+        if (insertion == null) return;
+
+        List<SlurMovePlan> targetSlurs = captureSlurMovePlans(Gridpane2, target);
+        List<SlurMovePlan> sourceSlurs = captureSlurMovePlans(Gridpane1, source);
+        List<Integer> noteIds = noteIdentityOrder(target.size(), target);
+        int noteIndex = noteIdentityOrder(index, target).size();
+        List<Integer> incomingIds = noteIdentityOrder(source.size(), source).stream().map(i -> -1 - i).toList();
+        noteIds.addAll(noteIndex, incomingIds);
+        Map<Integer, Integer> incomingNotes = new HashMap<>();
+        for (int i = 0; i < incomingIds.size(); i++) incomingNotes.put(i, incomingIds.get(i));
 
         markDocumentDirty();
         boolean wasHistorySuspended = historySuspended;
         historySuspended = true;
         try {
             clearAllSelection();
+            List<PauseMarker> existingFreePauses = pauseMarkers.stream()
+                    .filter(marker -> marker.grid == Gridpane2 && marker.free).toList();
             removePauseMarkersForGrid(Gridpane2);
             removeSlursForGrid(Gridpane2);
             Gridpane2.getChildren().clear();
             selectPage(Gridpane2);
-            for (SerializedGridToken entry : source) {
-                columnOffset = entry.column();
-                rowOffset = entry.row();
-                appendSerializedToken(lowerNoteToken(entry.token()));
-            }
-            for (PauseMarker marker : List.copyOf(pauseMarkers)) {
-                if (marker.grid == Gridpane1 && marker.free) {
-                    PauseMarker copy = createPauseMarker(Gridpane2, marker.column, marker.row);
-                    copy.free = true;
-                    double offsetX = Gridpane2.getLayoutX() - Gridpane1.getLayoutX();
-                    copy.line.setLayoutX(Math.clamp(marker.line.getLayoutX() + offsetX, 0, PAGE_WIDTH));
-                    copy.line.setLayoutY(marker.line.getLayoutY());
-                } else if (marker.grid == Gridpane2) {
-                    positionPauseMarker(marker);
+            for (SerializedGridToken entry : insertion.entries()) {
+                if (entry.pause()) {
+                    createPauseMarker(Gridpane2, entry.column(), entry.row());
+                } else {
+                    columnOffset = entry.column();
+                    rowOffset = entry.row();
+                    appendSerializedToken(entry.token());
                 }
             }
-            for (SlurAnnotation annotation : List.copyOf(slurAnnotations)) {
-                if (annotation.grid != Gridpane1) continue;
-                Path path = createSlurPath(Gridpane2, annotation.slots);
-                if (!path.getElements().isEmpty()) {
-                    annotationOverlay.getChildren().add(path);
-                    slurAnnotations.add(new SlurAnnotation(Gridpane2, path, annotation.slots));
-                }
+            for (PauseMarker marker : existingFreePauses) {
+                pauseMarkers.add(marker);
+                pauseOverlay.getChildren().add(marker.line);
+                pauseHitOverlay.getChildren().add(marker.hitArea);
             }
+            pauseMarkers.stream().filter(marker -> marker.grid == Gridpane2).forEach(this::positionPauseMarker);
+            restoreMovedSlurs(Gridpane2, targetSlurs, noteIds);
+            restoreMovedSlurs(Gridpane2, sourceSlurs.stream().map(slur -> slur.withMovedNotes(incomingNotes)).toList(), noteIds);
+            copyFluteFreePauses(source, insertion.entries().subList(index, index + source.size()));
+            columnOffset = insertion.end() % GRID_COLUMNS;
+            rowOffset = 1 + insertion.end() / GRID_COLUMNS * GRID_ROW_STRIDE;
+            syncActivePageOffset();
             refreshEmptyBlockGuides();
-            keyboardStatus.setText("Die 3. Flöte steht jetzt rechts. Töne ohne tieferen Griff behalten ihre ursprüngliche Höhe.");
+            keyboardStatus.setText("Die Noten für die 3. Flöte wurden auf der rechten Seite eingefügt.");
         } finally {
             historySuspended = wasHistorySuspended;
+        }
+    }
+
+    private void copyFluteFreePauses(List<SerializedGridToken> source, List<SerializedGridToken> placed) {
+        Gridpane2.applyCss();
+        Gridpane2.layout();
+        List<PauseMarker> freePauses = pauseMarkers.stream().filter(marker -> marker.grid == Gridpane1 && marker.free).toList();
+        for (PauseMarker marker : freePauses) {
+            Point2D point = new Point2D(marker.line.getLayoutX(), marker.line.getLayoutY());
+            int index = -1;
+            double nearest = Double.POSITIVE_INFINITY;
+            for (int i = 0; i < source.size(); i++) {
+                if (source.get(i).pause()) continue;
+                double distance = point.distance(fluteSlotPosition(Gridpane1, source.get(i)));
+                if (distance < nearest) {
+                    nearest = distance;
+                    index = i;
+                }
+            }
+            Point2D offset = gridIndex(source.get(index)) == gridIndex(placed.get(index))
+                    ? new Point2D(Gridpane2.getLayoutX() - Gridpane1.getLayoutX(), 0)
+                    : fluteSlotPosition(Gridpane2, placed.get(index)).subtract(fluteSlotPosition(Gridpane1, source.get(index)));
+            PauseMarker copy = createPauseMarker(Gridpane2, placed.get(index).column(), placed.get(index).row());
+            copy.free = true;
+            copy.line.setLayoutX(Math.clamp(point.getX() + offset.getX(), PAGE_WIDTH / 2, PAGE_WIDTH));
+            copy.line.setLayoutY(Math.clamp(point.getY() + offset.getY(), 0, PAGE_HEIGHT - 16));
         }
     }
 

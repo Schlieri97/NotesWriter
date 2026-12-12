@@ -10,6 +10,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
@@ -45,6 +46,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -91,7 +93,7 @@ class KeyboardAndExportTest {
     }
 
     @Test
-    void thirdFluteButtonCopiesExactPositionsAndLowersAvailableTonesInOneUndoStep() throws Exception {
+    void thirdFluteButtonPreviewsEditableNotesAndCopiesExactPositionsInOneUndoStep() throws Exception {
         onFx(() -> {
             String data = """
                     Seite1;POSITION|2|1
@@ -113,9 +115,16 @@ class KeyboardAndExportTest {
             TextField rightHeading = (TextField) root.lookup("#rightMarchText");
             rightHeading.setText("3. Flöte");
 
-            ((Button) root.lookup("#copyThirdFluteButton")).fire();
+            reviewThirdFlute((Button) root.lookup("#copyThirdFluteButton"), "Noten einfügen", preview -> {
+                assertTrue(tokens(controller.Gridpane2).isEmpty());
+                assertEquals("D", ((ComboBox<?>) preview.lookup("#flutePreviewPitch0")).getValue());
+                assertEquals(NoteModifier.OKTAV_LANG, ((ComboBox<?>) preview.lookup("#flutePreviewVariant0")).getValue());
+                @SuppressWarnings("unchecked")
+                ComboBox<String> pitch = (ComboBox<String>) preview.lookup("#flutePreviewPitch1");
+                pitch.setValue("G");
+            });
 
-            List<String> expected = List.of("D|OKTAV_LANG|ANFANG", "D|KURZ", "Cis_Des|NORMAL", "A|OKTAV",
+            List<String> expected = List.of("D|OKTAV_LANG|ANFANG", "G|KURZ", "Cis_Des|NORMAL", "A|OKTAV",
                     "F_1|OKTAV_FESTE", "GRIFF_1001001|NORMAL", "LEERBLOCK", "WIEDERHOLUNG|ENDE");
             assertEquals(expected, tokens(controller.Gridpane2));
             assertEquals(original, tokens(controller.Gridpane1));
@@ -142,24 +151,70 @@ class KeyboardAndExportTest {
     }
 
     @Test
-    void thirdFluteButtonConfirmsBeforeReplacingExistingNotation() throws Exception {
+    void thirdFluteButtonInsertsBetweenExistingNotesAndCancelKeepsTheScore() throws Exception {
         onFx(() -> {
             Button copy = (Button) root.lookup("#copyThirdFluteButton");
             controller.rightPageButton.fire();
             tap(KeyCode.E);
             copy.fire();
             assertEquals(List.of("E|NORMAL"), tokens(controller.Gridpane2));
+            call("restoreSpecialToken", "POSITION|4|1");
+            tap(KeyCode.G);
+            call("restoreSpecialToken", "BOGEN|0,1;4,1");
 
             controller.leftPageButton.fire();
             tap(KeyCode.D);
-            respondToThirdFluteConfirmation(copy, "Abbrechen");
-            assertEquals(List.of("E|NORMAL"), tokens(controller.Gridpane2));
+            List<String> existing = List.of("E|NORMAL", "G|NORMAL");
+            reviewThirdFlute(copy, "Abbrechen", preview -> {
+                ((ComboBox<?>) preview.lookup("#fluteInsertionPoint")).getSelectionModel().select(0);
+                assertEquals(existing, tokens(controller.Gridpane2));
+            });
+            assertEquals(existing, tokens(controller.Gridpane2));
 
-            respondToThirdFluteConfirmation(copy, "Ersetzen");
-            assertEquals(List.of("D|OKTAV"), tokens(controller.Gridpane2));
+            reviewThirdFlute(copy, "Noten einfügen", preview -> {
+                Pane targetPage = (Pane) preview.lookup("#fluteTargetPage");
+                var image = assertInstanceOf(javafx.scene.image.ImageView.class, targetPage.getChildren().getFirst());
+                ComboBox<?> positions = (ComboBox<?>) preview.lookup("#fluteInsertionPoint");
+                var beforeG = (FluteConversionDialog.InsertionPoint) positions.getItems().get(2);
+                double scale = image.getFitWidth() / image.getViewport().getWidth();
+                var point = beforeG.pagePosition().subtract(image.getViewport().getMinX(), image.getViewport().getMinY());
+                var scene = targetPage.localToScene(point.multiply(scale));
+                Event.fireEvent(targetPage, new MouseEvent(MouseEvent.MOUSE_CLICKED, scene.getX(), scene.getY(),
+                        0, 0, MouseButton.PRIMARY, 1, false, false, false, false, false, false, false,
+                        false, false, true, new PickResult(targetPage, scene.getX(), scene.getY())));
+                assertEquals(beforeG, positions.getValue());
+            });
+            assertEquals(List.of("E|NORMAL", "D|OKTAV", "G|NORMAL"), tokens(controller.Gridpane2));
+            assertPosition(slot(controller.Gridpane2, "E|NORMAL"), 0, 1);
+            assertPosition(slot(controller.Gridpane2, "D|OKTAV"), 4, 1);
+            assertPosition(slot(controller.Gridpane2, "G|NORMAL"), 5, 1);
+            StringWriter buffer = new StringWriter();
+            BufferedWriter writer = new BufferedWriter(buffer);
+            call("writeAnnotations", writer, "Seite2", controller.Gridpane2);
+            writer.flush();
+            assertTrue(buffer.toString().contains("Seite2;BOGEN|0,1;5,1"));
             ((Button) root.lookup("#undoButton")).fire();
-            assertEquals(List.of("E|NORMAL"), tokens(controller.Gridpane2));
+            assertEquals(existing, tokens(controller.Gridpane2));
             assertEquals(List.of("D|NORMAL"), tokens(controller.Gridpane1));
+
+            reviewThirdFlute(copy, "Noten einfügen", preview ->
+                    ((ComboBox<?>) preview.lookup("#fluteInsertionPoint")).getSelectionModel().select(1));
+            assertPosition(slot(controller.Gridpane2, "D|OKTAV"), 1, 1);
+            assertPosition(slot(controller.Gridpane2, "G|NORMAL"), 4, 1);
+        });
+    }
+
+    @Test
+    void thirdFlutePreviewDisablesInsertionWhenTheChosenPositionDoesNotFit() throws Exception {
+        onFx(() -> {
+            tap(KeyCode.D);
+            controller.rightPageButton.fire();
+            call("restoreSpecialToken", "POSITION|40|103");
+            tap(KeyCode.E);
+            reviewThirdFlute((Button) root.lookup("#copyThirdFluteButton"), "Abbrechen", preview ->
+                    assertTrue(fluteDialogButton(preview, "Noten einfügen").isDisabled()));
+            assertEquals(List.of("E|NORMAL"), tokens(controller.Gridpane2));
+            assertPosition(slot(controller.Gridpane2, "E|NORMAL"), 40, 103);
         });
     }
 
@@ -2208,21 +2263,32 @@ class KeyboardAndExportTest {
         mouseClick(target, MouseButton.PRIMARY);
     }
 
-    private static void respondToThirdFluteConfirmation(Button copy, String choice) throws Exception {
+    private static void reviewThirdFlute(Button copy, String choice, Consumer<DialogPane> edit) throws Exception {
         FutureTask<Boolean> respond = new FutureTask<>(() -> {
             DialogPane pane = Window.getWindows().stream().filter(Window::isShowing)
                     .map(window -> window.getScene().getRoot())
                     .filter(DialogPane.class::isInstance).map(DialogPane.class::cast)
-                    .filter(dialog -> "Rechte Notenseite ersetzen?".equals(dialog.getHeaderText()))
+                    .filter(dialog -> "Noten prüfen und Einfügestelle wählen".equals(dialog.getHeaderText()))
                     .findFirst().orElseThrow();
-            var buttonType = pane.getButtonTypes().stream().filter(type -> choice.equals(type.getText()))
-                    .findFirst().orElseThrow();
-            ((Button) pane.lookupButton(buttonType)).fire();
+            Window window = pane.getScene().getWindow();
+            try {
+                edit.accept(pane);
+                Button button = fluteDialogButton(pane, choice);
+                assertFalse(button.isDisabled());
+                button.fire();
+            } finally {
+                if (window.isShowing()) fluteDialogButton(pane, "Abbrechen").fire();
+            }
             return true;
         });
         Platform.runLater(respond);
         copy.fire();
         assertTrue(respond.isDone() && respond.get());
+    }
+
+    private static Button fluteDialogButton(DialogPane pane, String name) {
+        var type = pane.getButtonTypes().stream().filter(button -> name.equals(button.getText())).findFirst().orElseThrow();
+        return (Button) pane.lookupButton(type);
     }
 
     private static void mouseClick(Node target, MouseButton button) {
