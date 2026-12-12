@@ -176,6 +176,8 @@ public class Controller {
     @FXML
     private Button redoButton;
     @FXML
+    private Button copyThirdFluteButton;
+    @FXML
     private Button scanImportButton;
     @FXML
     private TextField leftCircleText, rightCircleText, leftMarchText, rightMarchText, freeTextInput;
@@ -536,6 +538,8 @@ public class Controller {
         styleButtonsOtherButtons(printGridPaneButton);
         styleButtonsOtherButtons(undoButton);
         styleButtonsOtherButtons(redoButton);
+        styleButtonsOtherButtons(copyThirdFluteButton);
+        copyThirdFluteButton.setPrefWidth(245);
         styleButtonsOtherButtons(Wiederholungszeichen);
         styleButtonsOtherButtons(scanImportButton);
         scanImportButton.setTooltip(new Tooltip("Griffnoten, Wiederholungen und Text aus einem Scan übernehmen"));
@@ -557,6 +561,8 @@ public class Controller {
         helpButton.setTooltip(new Tooltip("Kurzanleitung und Kontaktinformationen öffnen"));
         leftPageButton.setTooltip(new Tooltip("Linke Notenseite aktivieren"));
         rightPageButton.setTooltip(new Tooltip("Rechte Notenseite aktivieren"));
+        copyThirdFluteButton.setTooltip(new Tooltip(
+                "Noten von links nach rechts kopieren und wenn möglich eine Oktave tiefer setzen"));
         undoButton.setTooltip(new Tooltip("Letzte Änderung rückgängig machen (Strg+Z)"));
         redoButton.setTooltip(new Tooltip("Rückgängig gemachte Änderung wiederherstellen (Strg+Umschalt+Z)"));
         emptyBlockButton.setTooltip(new Tooltip("41 Notenplätze frei lassen · an den Kanten in ganzen Plätzen anpassen · Enter"));
@@ -698,6 +704,8 @@ public class Controller {
                 • Escape hebt eine Auswahl auf, ohne Elemente zu löschen.
 
                 Blöcke kopieren
+                • Unter „Weitere Aktionen“ kopiert „1. Flöte → 3. Flöte (Oktave tiefer)“ die linke Stimme nach rechts.
+                  Töne ohne passenden tieferen Griff behalten ihre ursprüngliche Höhe.
                 • Einen Auswahlrahmen mit gedrückter linker Maustaste um die gewünschten Elemente ziehen.
                 • Rechtsklick → „Block kopieren“ oder Strg+C kopiert die Auswahl.
                 • Strg+V fügt sie am Ende der aktiven Seite ein, einschließlich vollständig ausgewählter Bögen.
@@ -3839,16 +3847,18 @@ public class Controller {
 
         if (!isNoteToken(token)) return;
         String[] parts = token.split("\\|", 3);
-        String baseNote = parts[0];
-        NoteModifier modifier = NoteModifier.NORMAL;
+        addNote(parts[0], serializedModifier(parts), attachedRepeat(token));
+    }
+
+    private static NoteModifier serializedModifier(String[] parts) {
         if (parts.length >= 2) {
             try {
-                modifier = NoteModifier.valueOf(parts[1]);
+                return NoteModifier.valueOf(parts[1]);
             } catch (IllegalArgumentException ignored) {
                 // Alte oder unbekannte Dateien werden als normale Note geladen.
             }
         }
-        addNote(baseNote, modifier, attachedRepeat(token));
+        return NoteModifier.NORMAL;
     }
 
     private Wiederholungsart attachedRepeat(String token) {
@@ -4039,7 +4049,7 @@ public class Controller {
 
         String finalNoteName = baseNote;
         // Oktav-Modifier sollten die Oktav-Griffbildung verwenden
-        if (modifier == NoteModifier.OKTAV || modifier == NoteModifier.OKTAV_LANG || modifier == NoteModifier.OKTAV_KURZ) {
+        if (modifier.isOctave()) {
             finalNoteName = baseNote + "_Oktav";
         }
 
@@ -4145,6 +4155,76 @@ public class Controller {
     @FXML
     private void handleSelectRightPage(ActionEvent event) {
         selectPage(Gridpane2);
+    }
+
+    @FXML
+    private void handleCopyThirdFlute() {
+        List<SerializedGridToken> source = collectGridTokens(Gridpane1);
+        if (source.stream().noneMatch(entry -> isNoteToken(entry.token()))) {
+            keyboardStatus.setText("Auf der linken Seite stehen noch keine Noten für die 1. Flöte.");
+            return;
+        }
+
+        if (!Gridpane2.getChildren().isEmpty() || pauseMarkers.stream().anyMatch(marker -> marker.grid == Gridpane2)) {
+            ButtonType cancel = new ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE);
+            ButtonType replace = new ButtonType("Ersetzen");
+            Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
+                    "Die Noten und Zeichen auf der rechten Seite werden durch die Stimme der 3. Flöte ersetzt.",
+                    cancel, replace);
+            alert.setTitle("3. Flöte übernehmen");
+            alert.setHeaderText("Rechte Notenseite ersetzen?");
+            alert.initOwner(copyThirdFluteButton.getScene().getWindow());
+            if (alert.showAndWait().orElse(cancel) != replace) return;
+            source = collectGridTokens(Gridpane1);
+        }
+
+        markDocumentDirty();
+        boolean wasHistorySuspended = historySuspended;
+        historySuspended = true;
+        try {
+            clearAllSelection();
+            removePauseMarkersForGrid(Gridpane2);
+            removeSlursForGrid(Gridpane2);
+            Gridpane2.getChildren().clear();
+            selectPage(Gridpane2);
+            for (SerializedGridToken entry : source) {
+                columnOffset = entry.column();
+                rowOffset = entry.row();
+                appendSerializedToken(lowerNoteToken(entry.token()));
+            }
+            for (PauseMarker marker : List.copyOf(pauseMarkers)) {
+                if (marker.grid == Gridpane1 && marker.free) {
+                    PauseMarker copy = createPauseMarker(Gridpane2, marker.column, marker.row);
+                    copy.free = true;
+                    double offsetX = Gridpane2.getLayoutX() - Gridpane1.getLayoutX();
+                    copy.line.setLayoutX(Math.clamp(marker.line.getLayoutX() + offsetX, 0, PAGE_WIDTH));
+                    copy.line.setLayoutY(marker.line.getLayoutY());
+                } else if (marker.grid == Gridpane2) {
+                    positionPauseMarker(marker);
+                }
+            }
+            for (SlurAnnotation annotation : List.copyOf(slurAnnotations)) {
+                if (annotation.grid != Gridpane1) continue;
+                Path path = createSlurPath(Gridpane2, annotation.slots);
+                if (!path.getElements().isEmpty()) {
+                    annotationOverlay.getChildren().add(path);
+                    slurAnnotations.add(new SlurAnnotation(Gridpane2, path, annotation.slots));
+                }
+            }
+            refreshEmptyBlockGuides();
+            keyboardStatus.setText("Die 3. Flöte steht jetzt rechts. Töne ohne tieferen Griff behalten ihre ursprüngliche Höhe.");
+        } finally {
+            historySuspended = wasHistorySuspended;
+        }
+    }
+
+    private String lowerNoteToken(String token) {
+        if (!isNoteToken(token)) return token;
+        String[] parts = token.split("\\|", 3);
+        var original = new FlutePitchMapping.Note(parts[0], serializedModifier(parts));
+        var lower = original.oneOctaveLower();
+        if (lower.equals(original)) return token;
+        return lower.base() + "|" + lower.modifier().name() + (parts.length == 3 ? "|" + parts[2] : "");
     }
 
     private void selectPage(GridPane targetGrid) {
@@ -4297,16 +4377,17 @@ public class Controller {
                 noteContainer.getChildren().add(ellipse);
 
                 // Nur Punkt/Strich/Feste über erstem Kreis
-                if (modifier == NoteModifier.LANG) addLine(noteContainer, -8);
-                if (modifier == NoteModifier.KURZ) addDot(noteContainer, -8);
-                if (modifier == NoteModifier.FESTE) addText(noteContainer, "f", -14);
-                if (modifier == NoteModifier.OKTAV_LANG) addLine(noteContainer, -8);
-                if (modifier == NoteModifier.OKTAV_KURZ) addDot(noteContainer, -8);
+                switch (modifier.withoutOctave()) {
+                    case LANG -> addLine(noteContainer, -8);
+                    case KURZ -> addDot(noteContainer, -8);
+                    case FESTE -> addText(noteContainer, "f", -14);
+                    default -> { }
+                }
 
                 activeGridPane.add(noteContainer, columnOffset, rowOffset);
             } else if (i == 5) {
                 // Oktav-X zwischen 3. und 4. Kreis
-                if (modifier == NoteModifier.OKTAV || modifier == NoteModifier.OKTAV_LANG || modifier == NoteModifier.OKTAV_KURZ) {
+                if (modifier.isOctave()) {
                     oktavContainer = new StackPane();
                     oktavContainer.setAlignment(Pos.CENTER);
                     addX(oktavContainer);

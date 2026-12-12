@@ -80,11 +80,7 @@ public class Model {
             for (boolean hole : holes) custom.append(hole ? '1' : '0');
             base = custom.toString();
         }
-        NoteModifier modifier = !octave ? articulation : switch (articulation) {
-            case LANG -> NoteModifier.OKTAV_LANG;
-            case KURZ -> NoteModifier.OKTAV_KURZ;
-            default -> NoteModifier.OKTAV;
-        };
+        NoteModifier modifier = octave ? articulation.withOctave() : articulation;
         return base + "|" + modifier;
     }
 }

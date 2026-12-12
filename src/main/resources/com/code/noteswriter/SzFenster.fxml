@@ -231,6 +231,8 @@
                     <Button fx:id="Laden" text="Laden" onAction="#handleLoadChoice" />
                     <Button fx:id="scanImportButton" text="Scan importieren" onAction="#handleScanImport" />
                     <Button fx:id="printGridPaneButton" onAction="#handlePrintGridPaneAction" text="Drucken / PDF exportieren" />
+                    <Button fx:id="copyThirdFluteButton" text="1. Flöte → 3. Flöte (Oktave tiefer)"
+                            onAction="#handleCopyThirdFlute" />
                 </VBox>
             </content>
         </ScrollPane>

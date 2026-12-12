@@ -10,6 +10,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Button;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.TextField;
@@ -30,6 +31,7 @@ import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Text;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,6 +85,79 @@ class KeyboardAndExportTest {
             tap(KeyCode.D, false, true, true);
             assertEquals(List.of("D|NORMAL", "D|LANG", "D|KURZ", "D|OKTAV",
                     "D|OKTAV_LANG", "D|OKTAV_KURZ", "D|FESTE"), tokens(controller.Gridpane1));
+        });
+    }
+
+    @Test
+    void thirdFluteButtonCopiesExactPositionsAndLowersAvailableTonesInOneUndoStep() throws Exception {
+        onFx(() -> {
+            String data = """
+                    Seite1;POSITION|2|1
+                    Seite1;D|LANG|ANFANG
+                    Seite1;D1|KURZ
+                    Seite1;PAUSENSTRICH
+                    Seite1;Cis_Des|NORMAL
+                    Seite1;A|OKTAV
+                    Seite1;F_1|FESTE
+                    Seite1;GRIFF_1001001|NORMAL
+                    Seite1;LEERBLOCK|SIZE|2
+                    Seite1;POSITION|4|35
+                    Seite1;WIEDERHOLUNG|ENDE
+                    Seite1;BOGEN|2,1;3,1
+                    Seite1;PAUSE_FREI|100.0|195.0
+                    """;
+            call("loadDocument", new java.io.BufferedReader(new java.io.StringReader(data)), false);
+            List<String> original = tokens(controller.Gridpane1);
+            TextField rightHeading = (TextField) root.lookup("#rightMarchText");
+            rightHeading.setText("3. Flöte");
+
+            ((Button) root.lookup("#copyThirdFluteButton")).fire();
+
+            List<String> expected = List.of("D|OKTAV_LANG|ANFANG", "D|KURZ", "Cis_Des|NORMAL", "A|OKTAV",
+                    "F_1|OKTAV_FESTE", "GRIFF_1001001|NORMAL", "LEERBLOCK", "WIEDERHOLUNG|ENDE");
+            assertEquals(expected, tokens(controller.Gridpane2));
+            assertEquals(original, tokens(controller.Gridpane1));
+            assertEquals("3. Flöte", rightHeading.getText());
+            assertPosition(slot(controller.Gridpane2, "D|OKTAV_LANG|ANFANG"), 2, 1);
+            assertPosition(slot(controller.Gridpane2, "WIEDERHOLUNG|ENDE"), 4, 35);
+            assertEquals(2, call("emptyBlockSize", slot(controller.Gridpane2, "LEERBLOCK")));
+            StringWriter buffer = new StringWriter();
+            BufferedWriter writer = new BufferedWriter(buffer);
+            call("writePositionedGridTokens", writer, "Seite2", controller.Gridpane2);
+            call("writeAnnotations", writer, "Seite2", controller.Gridpane2);
+            writer.flush();
+            assertTrue(buffer.toString().contains("Seite2;POSITION|4|1" + System.lineSeparator() + "Seite2;PAUSENSTRICH"));
+            assertTrue(buffer.toString().contains("Seite2;PAUSE_FREI|731.0|195.0"));
+            assertTrue(buffer.toString().contains("Seite2;BOGEN|2,1;3,1"));
+
+            ((Button) root.lookup("#undoButton")).fire();
+            assertTrue(tokens(controller.Gridpane2).isEmpty());
+            assertEquals(original, tokens(controller.Gridpane1));
+            assertEquals("3. Flöte", rightHeading.getText());
+            ((Button) root.lookup("#redoButton")).fire();
+            assertEquals(expected, tokens(controller.Gridpane2));
+        });
+    }
+
+    @Test
+    void thirdFluteButtonConfirmsBeforeReplacingExistingNotation() throws Exception {
+        onFx(() -> {
+            Button copy = (Button) root.lookup("#copyThirdFluteButton");
+            controller.rightPageButton.fire();
+            tap(KeyCode.E);
+            copy.fire();
+            assertEquals(List.of("E|NORMAL"), tokens(controller.Gridpane2));
+
+            controller.leftPageButton.fire();
+            tap(KeyCode.D);
+            respondToThirdFluteConfirmation(copy, "Abbrechen");
+            assertEquals(List.of("E|NORMAL"), tokens(controller.Gridpane2));
+
+            respondToThirdFluteConfirmation(copy, "Ersetzen");
+            assertEquals(List.of("D|OKTAV"), tokens(controller.Gridpane2));
+            ((Button) root.lookup("#undoButton")).fire();
+            assertEquals(List.of("E|NORMAL"), tokens(controller.Gridpane2));
+            assertEquals(List.of("D|NORMAL"), tokens(controller.Gridpane1));
         });
     }
 
@@ -2094,6 +2169,23 @@ class KeyboardAndExportTest {
 
     private static void mouseClick(Node target) {
         mouseClick(target, MouseButton.PRIMARY);
+    }
+
+    private static void respondToThirdFluteConfirmation(Button copy, String choice) throws Exception {
+        FutureTask<Boolean> respond = new FutureTask<>(() -> {
+            DialogPane pane = Window.getWindows().stream().filter(Window::isShowing)
+                    .map(window -> window.getScene().getRoot())
+                    .filter(DialogPane.class::isInstance).map(DialogPane.class::cast)
+                    .filter(dialog -> "Rechte Notenseite ersetzen?".equals(dialog.getHeaderText()))
+                    .findFirst().orElseThrow();
+            var buttonType = pane.getButtonTypes().stream().filter(type -> choice.equals(type.getText()))
+                    .findFirst().orElseThrow();
+            ((Button) pane.lookupButton(buttonType)).fire();
+            return true;
+        });
+        Platform.runLater(respond);
+        copy.fire();
+        assertTrue(respond.isDone() && respond.get());
     }
 
     private static void mouseClick(Node target, MouseButton button) {
