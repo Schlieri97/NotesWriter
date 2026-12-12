@@ -16,6 +16,8 @@ import javafx.scene.control.Menu;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TitledPane;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -1950,12 +1952,36 @@ class KeyboardAndExportTest {
     }
 
     @Test
-    void selectedBlockCopiesNotesRepeatsEmptySpaceAndSlursAcrossPagesAsOneUndoStep() throws Exception {
+    void selectedBlockCopiesNotesRepeatsEmptySpaceAndSlursAcrossWindowsAsOneUndoStep() throws Exception {
         onFx(() -> {
+            Clipboard clipboard = Clipboard.getSystemClipboard();
+            ClipboardContent previousClipboard = new ClipboardContent();
+            clipboard.getContentTypes().forEach(type -> previousClipboard.put(type, clipboard.getContent(type)));
             Stage window = new Stage();
             window.setScene(root.getScene());
             window.show();
+            FXMLLoader loader = new FXMLLoader(Controller.class.getResource("SzFenster.fxml"));
+            Parent destination = loader.load();
+            Controller other = loader.getController();
+            other.setModel(new Model());
+            Stage otherWindow = new Stage();
+            otherWindow.setScene(new Scene(destination, 1400, 900));
+            otherWindow.show();
             try {
+                ClipboardContent text = new ClipboardContent();
+                text.putString("Marschname");
+                assertTrue(clipboard.setContent(text));
+                tap(KeyCode.C, false, true, false);
+                tap(KeyCode.V, false, true, false);
+                assertTrue(tokens(controller.Gridpane1).isEmpty());
+                assertEquals("Marschname", clipboard.getString());
+
+                TextField heading = (TextField) destination.lookup("#rightMarchText");
+                boolean mac = System.getProperty("os.name").startsWith("Mac");
+                Event.fireEvent(heading, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.V,
+                        false, !mac, false, mac));
+                assertEquals("Marschname", heading.getText());
+
                 tap(KeyCode.D, false, false, false);
                 tap(KeyCode.E, false, false, false);
                 call("addEmptyBlock", 3);
@@ -1967,30 +1993,41 @@ class KeyboardAndExportTest {
                 call("addEmptyBlockToSelection", guides.getChildren().getFirst());
                 tap(KeyCode.C, false, true, false);
                 assertEquals(4, tokens(controller.Gridpane1).size());
-                assertEquals(true, call("hasCopiedBlock"), "Clipboard formats: " + javafx.scene.input.Clipboard.getSystemClipboard().getContentTypes()
+                assertEquals(true, call("hasCopiedBlock"), "Clipboard formats: " + clipboard.getContentTypes()
                         + " / " + ((Label) root.lookup("#keyboardStatus")).getText());
-                controller.rightPageButton.fire();
-                tap(KeyCode.V, false, true, false);
-                assertEquals(tokens(controller.Gridpane1), tokens(controller.Gridpane2));
+                assertTrue(tokens(other.Gridpane1).isEmpty());
+                other.rightPageButton.fire();
+                tap(destination, KeyCode.V, false, true, false);
+                assertEquals(tokens(controller.Gridpane1), tokens(other.Gridpane2));
                 StringWriter buffer = new StringWriter();
                 BufferedWriter writer = new BufferedWriter(buffer);
-                call("writeAnnotations", writer, "Seite2", controller.Gridpane2);
+                call(other, "writeAnnotations", writer, "Seite2", other.Gridpane2);
                 writer.flush();
                 assertTrue(buffer.toString().contains("BOGEN|0,1;1,1"));
-                tap(KeyCode.Z, false, true, false);
-                assertTrue(tokens(controller.Gridpane2).isEmpty());
+                tap(destination, KeyCode.Z, false, true, false);
+                assertTrue(tokens(other.Gridpane2).isEmpty());
                 assertEquals(4, tokens(controller.Gridpane1).size());
-                call("restoreSpecialToken", "POSITION|40|103");
-                tap(KeyCode.V, false, true, false);
-                assertTrue(tokens(controller.Gridpane2).isEmpty());
-                assertTrue(((Label) root.lookup("#keyboardStatus")).getText().contains("reicht der Platz"));
-                for (javafx.stage.Window dialog : List.copyOf(javafx.stage.Window.getWindows())) {
-                    if (dialog != window) dialog.hide();
+                call(other, "restoreSpecialToken", "POSITION|40|103");
+                tap(destination, KeyCode.V, false, true, false);
+                assertTrue(tokens(other.Gridpane2).isEmpty());
+                assertTrue(((Label) destination.lookup("#keyboardStatus")).getText().contains("reicht der Platz"));
+                for (Window dialog : List.copyOf(Window.getWindows())) {
+                    if (dialog != window && dialog != otherWindow) dialog.hide();
                 }
             } finally {
-                javafx.scene.input.Clipboard.getSystemClipboard().clear();
+                clipboard.setContent(previousClipboard);
+                otherWindow.close();
                 window.close();
             }
+        });
+    }
+
+    @Test
+    void alternateKeysStillWriteLongC1AndFingeringF1() throws Exception {
+        onFx(() -> {
+            tap(KeyCode.DIGIT1, false, true, false);
+            tap(KeyCode.W, false, true, false);
+            assertEquals(List.of("C1|LANG", "F_1|LANG"), tokens(controller.Gridpane1));
         });
     }
 
@@ -2199,8 +2236,12 @@ class KeyboardAndExportTest {
 
 
     private void tap(KeyCode code, boolean shift, boolean control, boolean alt) {
-        key(root, KeyEvent.KEY_PRESSED, code, shift, control, alt);
-        key(root, KeyEvent.KEY_RELEASED, code, shift, control, alt);
+        tap(root, code, shift, control, alt);
+    }
+
+    private static void tap(Node target, KeyCode code, boolean shift, boolean control, boolean alt) {
+        key(target, KeyEvent.KEY_PRESSED, code, shift, control, alt);
+        key(target, KeyEvent.KEY_RELEASED, code, shift, control, alt);
     }
 
     private static void key(Node target, javafx.event.EventType<KeyEvent> type, KeyCode code,
@@ -2224,6 +2265,10 @@ class KeyboardAndExportTest {
     }
 
     private Object call(String name, Object... arguments) throws Exception {
+        return call(controller, name, arguments);
+    }
+
+    private static Object call(Controller target, String name, Object... arguments) throws Exception {
         for (Method method : Controller.class.getDeclaredMethods()) {
             if (method.getName().equals(name) && method.getParameterCount() == arguments.length) {
                 boolean compatible = true;
@@ -2236,7 +2281,7 @@ class KeyboardAndExportTest {
                 }
                 if (!compatible) continue;
                 method.setAccessible(true);
-                return method.invoke(controller, arguments);
+                return method.invoke(target, arguments);
             }
         }
         throw new NoSuchMethodException(name);

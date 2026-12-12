@@ -100,9 +100,12 @@ linke/rechte Seite, genaue Rasterpositionen, Bögen, Freitext und Kopfzeilen.
 auch wenn sie keine Dateiendung haben. **Noten hinzufügen** hängt die Noten an;
 bei Platzmangel wird der gesamte Vorgang mit einer Meldung abgebrochen.
 
+**Weitere Aktionen → Neues Fenster öffnen** startet eine unabhängige Instanz mit
+einem leeren Dokument. In beiden Fenstern lassen sich Notenschriften separat öffnen und speichern.
+
 Mit gedrückter Maustaste einen Auswahlrahmen um einen Block ziehen. Anschließend
 **Rechtsklick → Block kopieren** oder **Strg+C** verwenden. **Strg+V** fügt den
-Block am Ende der aktiven Seite ein. Notenvarianten, Wiederholungen, ausgewählte
+Block am Ende der aktiven Seite ein, auch in einer anderen Instanz. Notenvarianten, Wiederholungen, ausgewählte
 Pausen und Leerblöcke werden mitkopiert; Bögen werden übernommen, wenn alle
 zugehörigen Noten ausgewählt sind. Ein Einfügen lässt sich als ein Schritt rückgängig machen.
 In Textfeldern gelten weiterhin die normalen Kopier- und Einfügetasten.
@@ -250,7 +253,7 @@ Ein gehaltener Ton wird nicht wiederholt eingefügt. Die Tasten stehen auch in d
 | --- | --- |
 | C, D, E, F, G, A, H | C1, D, E, F, G, A, H |
 | S, R, T, Z, B | Cis/Des, Dis/Es, Fis/Ges, Gis/As, Ais/B |
-| V | Alternativer F-Griff (F_1) |
+| V oder W | Alternativer F-Griff (F_1) |
 | 1, 2, 3, 4, 5 | C1, Cis/Des1, D1, Dis/Es1, E1 |
 | 6, 7, 8, 9, 0 | F1, Fis/Ges1, G1, Gis/As1, A1 |
 
@@ -264,6 +267,7 @@ Ein gehaltener Ton wird nicht wiederholt eingefügt. Die Tasten stehen auch in d
 | Strg + Alt | Feste |
 
 Beispiel: **D** schreibt D, **Strg+D** ein langes D und **Alt+Umschalt+D** ein kurzes Oktav-D.
+Ein langes C1 schreibst du mit **Strg+1**, ein langes F_1 mit **Strg+W**.
 Nicht verfügbare Oktav-Varianten werden mit einem Hinweis abgewiesen.
 
 ---

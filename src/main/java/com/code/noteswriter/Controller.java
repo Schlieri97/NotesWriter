@@ -40,6 +40,7 @@ import javafx.stage.Window;
 import javafx.stage.WindowEvent;
 
 import java.io.*;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
@@ -178,6 +179,8 @@ public class Controller {
     @FXML
     private Button copyThirdFluteButton;
     @FXML
+    private Button newWindowButton;
+    @FXML
     private Button scanImportButton;
     @FXML
     private TextField leftCircleText, rightCircleText, leftMarchText, rightMarchText, freeTextInput;
@@ -208,7 +211,7 @@ public class Controller {
             Map.entry(KeyCode.H, "H"), Map.entry(KeyCode.B, "Ais_B"),
             Map.entry(KeyCode.S, "Cis_Des"), Map.entry(KeyCode.R, "Dis_Es"),
             Map.entry(KeyCode.T, "Fis_Ges"), Map.entry(KeyCode.Z, "Gis_As"),
-            Map.entry(KeyCode.V, "F_1"),
+            Map.entry(KeyCode.V, "F_1"), Map.entry(KeyCode.W, "F_1"),
             Map.entry(KeyCode.DIGIT1, "C1"), Map.entry(KeyCode.DIGIT2, "Cis_Des1"),
             Map.entry(KeyCode.DIGIT3, "D1"), Map.entry(KeyCode.DIGIT4, "Dis_Es1"),
             Map.entry(KeyCode.DIGIT5, "E1"), Map.entry(KeyCode.DIGIT6, "F1"),
@@ -538,6 +541,8 @@ public class Controller {
         styleButtonsOtherButtons(printGridPaneButton);
         styleButtonsOtherButtons(undoButton);
         styleButtonsOtherButtons(redoButton);
+        styleButtonsOtherButtons(newWindowButton);
+        newWindowButton.setPrefWidth(185);
         styleButtonsOtherButtons(copyThirdFluteButton);
         copyThirdFluteButton.setPrefWidth(245);
         styleButtonsOtherButtons(Wiederholungszeichen);
@@ -563,6 +568,7 @@ public class Controller {
         rightPageButton.setTooltip(new Tooltip("Rechte Notenseite aktivieren"));
         copyThirdFluteButton.setTooltip(new Tooltip(
                 "Noten von links nach rechts kopieren und wenn möglich eine Oktave tiefer setzen"));
+        newWindowButton.setTooltip(new Tooltip("Eine unabhängige NotesWriter-Instanz mit leerer Notenschrift öffnen"));
         undoButton.setTooltip(new Tooltip("Letzte Änderung rückgängig machen (Strg+Z)"));
         redoButton.setTooltip(new Tooltip("Rückgängig gemachte Änderung wiederherstellen (Strg+Umschalt+Z)"));
         emptyBlockButton.setTooltip(new Tooltip("41 Notenplätze frei lassen · an den Kanten in ganzen Plätzen anpassen · Enter"));
@@ -582,8 +588,9 @@ public class Controller {
                     .filter(entry -> entry.getValue().equals(noteButton.getText()))
                     .map(entry -> entry.getKey().getName()).sorted()
                     .collect(java.util.stream.Collectors.joining(" / "));
+            String longShortcut = noteButton == C1 ? "Strg+1" : noteButton == F_1 ? "Strg+W" : "Strg";
             noteButton.setTooltip(new Tooltip("Taste: " + keys +
-                    "\nStrg: lang · Alt: kurz · Umschalt: Oktav · Strg+Alt: feste" +
+                    "\n" + longShortcut + ": lang · Alt: kurz · Umschalt: Oktav · Strg+Alt: feste" +
                     "\nLinksklick: einfügen · Rechtsklick: Varianten"));
         }
     }
@@ -620,11 +627,12 @@ public class Controller {
 
                 Noten mit der Tastatur schreiben
                 • C = C1, D = D, E = E, F = F, G = G, A = A, H = H und B = Ais/B.
-                • S = Cis/Des, R = Dis/Es, T = Fis/Ges, Z = Gis/As, V = alternativer F-Griff (F_1).
+                • S = Cis/Des, R = Dis/Es, T = Fis/Ges, Z = Gis/As, V oder W = alternativer F-Griff (F_1).
                 • Hohe Töne auf der Zahlenreihe:
                   1 = C1, 2 = Cis/Des1, 3 = D1, 4 = Dis/Es1, 5 = E1,
                   6 = F1, 7 = Fis/Ges1, 8 = G1, 9 = Gis/As1, 0 = A1.
                 • Strg + Tontaste = lang; Alt + Tontaste = kurz; Umschalt + Tontaste = Oktav.
+                • Für langes C1 gilt Strg+1, für langes F_1 gilt Strg+W. Strg+C und Strg+V kopieren und fügen ein.
                 • Strg + Umschalt + Tontaste = Oktav lang; Alt + Umschalt + Tontaste = Oktav kurz.
                 • Strg + Alt + Tontaste = feste. Nicht verfügbare Oktav-Varianten werden nicht eingefügt.
                 • Beispiel: D schreibt D, Strg+D schreibt ein langes D, Alt+Umschalt+D ein kurzes Oktav-D.
@@ -708,10 +716,12 @@ public class Controller {
                   Töne ohne passenden tieferen Griff behalten ihre ursprüngliche Höhe.
                 • Einen Auswahlrahmen mit gedrückter linker Maustaste um die gewünschten Elemente ziehen.
                 • Rechtsklick → „Block kopieren“ oder Strg+C kopiert die Auswahl.
-                • Strg+V fügt sie am Ende der aktiven Seite ein, einschließlich vollständig ausgewählter Bögen.
+                • Strg+V fügt sie am Ende der aktiven Seite ein, auch in einem anderen NotesWriter-Fenster.
+                  Vollständig ausgewählte Bögen werden mit eingefügt.
                 • Leerblock anvisieren oder markieren und mit Tastatur +/− (auch Numpad) vergrößern oder verkleinern.
 
                 Speichern, Laden und Drucken
+                • „Neues Fenster öffnen“ unter „Weitere Aktionen“ startet eine eigene Instanz mit leerem Dokument.
                 • „Speichern“ ergänzt die Endung .sz und bewahrt Seiten und genaue Rasterpositionen.
                 • Ältere Dateien ohne Endung können über „Laden“ → „Alle Dateien“ geöffnet werden.
                 • „Laden“ bietet „Alle Noten überschreiben“ oder „Noten hinzufügen“ an.
@@ -1451,10 +1461,10 @@ public class Controller {
     }
 
     private void handleNoteKeyPressed(KeyEvent event) {
-        if (event.isMetaDown()) {
-            return;
-        }
         KeyCode code = event.getCode();
+        boolean clipboardShortcut = (event.isControlDown() || event.isShortcutDown())
+                && !event.isAltDown() && !event.isShiftDown() && (code == KeyCode.C || code == KeyCode.V);
+        if (event.isMetaDown() && !clipboardShortcut) return;
         if (code == KeyCode.Z && event.isControlDown() && !event.isAltDown()
                 && !isDescendantOf(event.getTarget(), freeTextInput)) {
             event.consume();
@@ -1475,8 +1485,7 @@ public class Controller {
             return;
         }
         if (activeContextMenu != null && activeContextMenu.isShowing()) return;
-        if (event.isControlDown() && !event.isAltDown() && !event.isShiftDown()
-                && ((code == KeyCode.C && hasBlockSelection()) || (code == KeyCode.V && hasCopiedBlock()))) {
+        if (clipboardShortcut) {
             event.consume();
             if (pressedKeys.add(code)) {
                 if (code == KeyCode.C) copySelectedBlock();
@@ -3482,7 +3491,7 @@ public class Controller {
     }
 
     private boolean hasCopiedBlock() {
-        return Clipboard.getSystemClipboard().getContent(BLOCK_CLIPBOARD) instanceof String;
+        return Clipboard.getSystemClipboard().hasContent(BLOCK_CLIPBOARD);
     }
 
     private void copySelectedBlock() {
@@ -3529,21 +3538,27 @@ public class Controller {
         texts.forEach(text -> data.append("TEXT|").append(encodeText(text.value())).append('|')
                 .append(text.x()).append('|').append(text.y()).append('|').append(text.size()).append('\n'));
         ClipboardContent content = new ClipboardContent();
-        content.put(BLOCK_CLIPBOARD, data.toString());
+        content.put(BLOCK_CLIPBOARD, ByteBuffer.wrap(data.toString().getBytes(StandardCharsets.UTF_8)));
         if (!Clipboard.getSystemClipboard().setContent(content)) {
             keyboardStatus.setText("Der Block konnte nicht in die Zwischenablage kopiert werden. Bitte erneut versuchen.");
             return;
         }
-        keyboardStatus.setText("Block kopiert. Mit Strg+V auf der aktiven Seite einfügen.");
+        keyboardStatus.setText("Block kopiert. Mit Strg+V auf der aktiven Seite oder in einem anderen Fenster einfügen.");
     }
 
     private CopiedBlock readCopiedBlock() {
-        if (!hasCopiedBlock()) return null;
+        Object clipboardData = Clipboard.getSystemClipboard().getContent(BLOCK_CLIPBOARD);
+        String data = switch (clipboardData) {
+            case ByteBuffer bytes -> StandardCharsets.UTF_8.decode(bytes.asReadOnlyBuffer()).toString();
+            case String text -> text;
+            case null, default -> null;
+        };
+        if (data == null) return null;
         List<String> tokens = new ArrayList<>();
         List<List<Integer>> slurs = new ArrayList<>();
         List<CopiedText> texts = new ArrayList<>();
         try {
-            for (String line : ((String) Clipboard.getSystemClipboard().getContent(BLOCK_CLIPBOARD)).lines().toList()) {
+            for (String line : data.lines().toList()) {
                 if (line.startsWith("TOKEN|")) tokens.add(line.substring(6));
                 else if (line.startsWith("SLUR|")) slurs.add(Arrays.stream(line.substring(5).split(","))
                         .map(Integer::parseInt).toList());
@@ -3553,7 +3568,7 @@ public class Controller {
                             Double.parseDouble(parts[3]), Integer.parseInt(parts[4])));
                 }
             }
-            return new CopiedBlock(tokens, slurs, texts);
+            return tokens.isEmpty() && texts.isEmpty() ? null : new CopiedBlock(tokens, slurs, texts);
         } catch (RuntimeException exception) {
             keyboardStatus.setText("Der kopierte Block konnte nicht gelesen werden.");
             return null;
@@ -4593,6 +4608,18 @@ public class Controller {
 
     private List<Node> prepareGridForPrint(GridPane grid, boolean fillWithCisDes) {
         return fillWithCisDes ? fillRemainingRowsWithCisDes(grid, 1, 0) : List.of();
+    }
+
+    @FXML
+    private void handleOpenNewWindow() {
+        try {
+            Main.openNewInstance();
+        } catch (IOException exception) {
+            Alert alert = new Alert(Alert.AlertType.ERROR, "Das neue Fenster konnte nicht geöffnet werden.");
+            alert.setTitle("Neues Fenster öffnen");
+            alert.initOwner(newWindowButton.getScene().getWindow());
+            alert.showAndWait();
+        }
     }
 
     @FXML

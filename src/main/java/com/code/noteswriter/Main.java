@@ -10,7 +10,12 @@ import javafx.stage.Stage;
 import javafx.stage.Screen;
 import javafx.stage.StageStyle;
 
+import java.io.IOException;
 import java.net.URL;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.Set;
 
 public class Main extends Application {
 
@@ -20,6 +25,44 @@ public class Main extends Application {
 
     public static void main(String[] args) {
         launch(args);
+    }
+
+    static Process openNewInstance() throws IOException {
+        var executable = ProcessHandle.current().info().command().map(Path::of);
+        var command = new ArrayList<String>();
+        if (executable.isPresent() && !Set.of("java", "java.exe", "javaw.exe")
+                .contains(executable.get().getFileName().toString().toLowerCase(Locale.ROOT))) {
+            // In a packaged app the executable already knows its runtime and main module.
+            command.add(executable.get().toString());
+        } else {
+            boolean windows = System.getProperty("os.name").startsWith("Windows");
+            command.add(Path.of(System.getProperty("java.home"), "bin", windows ? "javaw.exe" : "java").toString());
+            String modulePath = System.getProperty("jdk.module.path", "");
+            if (!modulePath.isEmpty()) {
+                command.add("--module-path");
+                command.add(modulePath);
+            }
+            String classPath = System.getProperty("java.class.path", "");
+            if (!classPath.isEmpty()) {
+                command.add("--class-path");
+                command.add(classPath);
+            }
+            Module module = Main.class.getModule();
+            if (module.isNamed()) {
+                command.add("--module");
+                command.add(module.getName() + "/" + Main.class.getName());
+            } else {
+                if (!modulePath.isEmpty()) {
+                    command.add("--add-modules");
+                    command.add("javafx.controls,javafx.fxml");
+                }
+                command.add(Main.class.getName());
+            }
+        }
+        return new ProcessBuilder(command)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.INHERIT)
+                .start();
     }
 
     public void setModel(Model model) {

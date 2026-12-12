@@ -130,7 +130,7 @@
                                style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
                         <Label text="Halbtöne:  S = Cis/Des · R = Dis/Es"
                                wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
-                        <Label text="T = Fis/Ges · Z = Gis/As · V = F_1"
+                        <Label text="T = Fis/Ges · Z = Gis/As · V oder W = F_1"
                                wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
                         <Label text="Hohe Töne:  1–0 = C1 bis A1"
                                style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
@@ -145,6 +145,8 @@
                                style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
                         <Label text="Strg + Alt + Ton  →  feste"
                                style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
+                        <Label text="Strg+C / Strg+V → kopieren / einfügen. Lang: Strg+1 für C1, Strg+W für F_1."
+                               wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
                         <Label text="Oktav + lang/kurz: Umschalt zusammen mit Strg oder Alt"
                                wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #607D8B;" />
                         <Label text="Backspace / Entf  →  Auswahl löschen; Escape  →  Auswahl aufheben"
@@ -227,6 +229,7 @@
                     </VBox>
                     <Separator />
                     <Label text="Weitere Aktionen" style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #37474F;" />
+                    <Button fx:id="newWindowButton" text="Neues Fenster öffnen" onAction="#handleOpenNewWindow" />
                     <Button fx:id="Speichern" text="Speichern" onAction="#handleSaveToFile" />
                     <Button fx:id="Laden" text="Laden" onAction="#handleLoadChoice" />
                     <Button fx:id="scanImportButton" text="Scan importieren" onAction="#handleScanImport" />
