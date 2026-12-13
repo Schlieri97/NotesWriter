@@ -1,0 +1,168 @@
+.editor-sidebar {
+    -fx-padding: 14;
+    -fx-background-color: #F7F9FC;
+    -fx-border-color: #DCE5EF;
+    -fx-border-width: 0 0 0 1;
+}
+
+.editor-title {
+    -fx-font-size: 19px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #192A3D;
+}
+
+.section-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #21364B;
+}
+
+.editor-hint, .editor-status {
+    -fx-font-size: 12px;
+    -fx-text-fill: #465C72;
+}
+
+.editor-status {
+    -fx-text-fill: #184F8A;
+}
+
+.editor-card {
+    -fx-padding: 10;
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 12;
+    -fx-border-color: #DBE4EE;
+    -fx-border-radius: 12;
+}
+
+.editor-button {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 8;
+    -fx-border-color: #CCD9E7;
+    -fx-border-radius: 8;
+    -fx-border-width: 1;
+    -fx-text-fill: #20364C;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-min-height: 42;
+    -fx-padding: 7 10;
+    -fx-cursor: hand;
+}
+
+.editor-button:hover, .editor-button:focused {
+    -fx-background-color: #ECF4FF;
+    -fx-border-color: #4F83C1;
+}
+
+.editor-button:pressed {
+    -fx-background-color: #DBEAFC;
+}
+
+.editor-button:disabled {
+    -fx-opacity: 0.60;
+}
+
+.editor-button:active-page {
+    -fx-background-color: #E1EEFF;
+    -fx-border-color: #3A78B9;
+    -fx-text-fill: #164777;
+}
+
+.editor-button.action-primary {
+    -fx-background-color: #185AA6;
+    -fx-border-color: #185AA6;
+    -fx-text-fill: #FFFFFF;
+}
+
+.editor-button.action-primary:hover, .editor-button.action-primary:focused {
+    -fx-background-color: #12487F;
+    -fx-border-color: #93BDFA;
+}
+
+.note-tile {
+    -fx-min-width: 60;
+    -fx-pref-width: 60;
+    -fx-max-width: 60;
+    -fx-pref-height: 108;
+    -fx-font-size: 13px;
+    -fx-padding: 3;
+}
+
+.symbol-tile {
+    -fx-pref-height: 84;
+    -fx-font-size: 13px;
+    -fx-padding: 4 5;
+}
+
+.help-link-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: #185AA6;
+    -fx-font-size: 13px;
+    -fx-underline: true;
+    -fx-min-height: 30;
+    -fx-padding: 3 5;
+    -fx-cursor: hand;
+}
+
+.help-link-button:focused {
+    -fx-background-color: #E1EEFF;
+    -fx-background-radius: 4;
+}
+
+.editor-sidebar .titled-pane > .title {
+    -fx-background-color: #F0F5FB;
+    -fx-background-radius: 6;
+    -fx-border-color: #DCE6F1;
+    -fx-border-radius: 6;
+    -fx-padding: 7 8;
+}
+
+.editor-sidebar .titled-pane:focused > .title {
+    -fx-border-color: #4F83C1;
+}
+
+.editor-sidebar .titled-pane > .content {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #DCE6F1;
+}
+
+.sidebar-input {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 7;
+    -fx-border-color: #CCD9E7;
+    -fx-border-radius: 7;
+    -fx-min-height: 42;
+}
+
+.sidebar-input:focused {
+    -fx-border-color: #4F83C1;
+}
+
+.editor-button.record-control {
+    -fx-border-color: #9AAFC4;
+    -fx-background-color: #FFFFFF;
+}
+
+.editor-button.sheet-record-control {
+    -fx-font-size: 17px;
+    -fx-min-height: 40;
+    -fx-padding: 4 14;
+    -fx-background-radius: 20;
+    -fx-border-radius: 20;
+    -fx-border-width: 1.5;
+}
+
+.editor-button.record-control:recording {
+    -fx-background-color: #FFF1F1;
+    -fx-border-color: #CE4B4B;
+    -fx-text-fill: #8F2727;
+}
+
+.editor-button.record-control:hover, .editor-button.record-control:focused {
+    -fx-border-color: #416D9B;
+    -fx-background-color: #EEF5FD;
+}
+
+.editor-button.record-control:recording:hover, .editor-button.record-control:recording:focused {
+    -fx-border-color: #AB2525;
+    -fx-background-color: #FCE3E3;
+}

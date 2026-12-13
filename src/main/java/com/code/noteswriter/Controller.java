@@ -1,5 +1,6 @@
 package com.code.noteswriter;
 
+import javafx.css.PseudoClass;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
@@ -46,6 +47,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class Controller {
+    private static final PseudoClass RECORDING = PseudoClass.getPseudoClass("recording");
+    private static final PseudoClass ACTIVE_PAGE = PseudoClass.getPseudoClass("active-page");
+
     @FXML private ComboBox<MicrophoneInput.Device> microphoneDevice;
     @FXML private ComboBox<FluteInstrument> microphoneInstrument;
     @FXML private Slider microphoneThreshold;
@@ -150,7 +154,10 @@ public class Controller {
         concertPitch.setDisable(running);
         microphoneOctave.setDisable(running);
         Color red = Color.web("#C62828");
+        microphoneButton.setGraphic(running ? new Rectangle(13, 13, red) : new Circle(7, red));
         microphoneOverlayButton.setGraphic(running ? new Rectangle(15, 15, red) : new Circle(8, red));
+        microphoneButton.pseudoClassStateChanged(RECORDING, running);
+        microphoneOverlayButton.pseudoClassStateChanged(RECORDING, running);
         microphoneOverlayButton.setTooltip(new Tooltip(action));
         microphoneOverlayError.setVisible(false);
     }
@@ -314,9 +321,9 @@ public class Controller {
     @FXML
     public Button Cis_Des, D, Dis_Es, E,
             F, F_1, Fis_Ges, G, Gis_As, A, Ais_B, H, C1, Cis_Des1, D1, Dis_Es1, E1, Fis_Ges1, F1, G1, Gis_As1, A1,
-            Speichern, Laden, printGridPaneButton, Wiederholungszeichen, leftPageButton, rightPageButton,
-            pauseStrokeButton, repeatStartButton, repeatEndButton,
+            Speichern, Laden, printGridPaneButton, leftPageButton, rightPageButton, pauseStrokeButton,
             addFreeTextButton, helpButton, emptyBlockButton;
+    @FXML private GridPane repeatPalette;
     @FXML
     private Label keyboardStatus;
 
@@ -532,46 +539,7 @@ public class Controller {
         setupMicrophone();
         setupResponsivePage();
         setupAllNoteButtons();
-        styleButtonsNotes(Cis_Des);
-        styleButtonsNotes(D);
-        styleButtonsNotes(Dis_Es);
-        styleButtonsNotes(E);
-        styleButtonsNotes(F);
-        styleButtonsNotes(F_1);
-        styleButtonsNotes(Fis_Ges);
-        styleButtonsNotes(G);
-        styleButtonsNotes(Gis_As);
-        styleButtonsNotes(A);
-        styleButtonsNotes(Ais_B);
-        styleButtonsNotes(H);
-        styleButtonsNotes(C1);
-        styleButtonsNotes(Cis_Des1);
-        styleButtonsNotes(D1);
-        styleButtonsNotes(Dis_Es1);
-        styleButtonsNotes(E1);
-        styleButtonsNotes(Fis_Ges1);
-        styleButtonsNotes(F1);
-        styleButtonsNotes(G1);
-        styleButtonsNotes(Gis_As1);
-        styleButtonsNotes(A1);
-        styleButtonsOtherButtons(Speichern);
-        styleButtonsOtherButtons(Laden);
-        styleButtonsOtherButtons(printGridPaneButton);
-        styleButtonsOtherButtons(undoButton);
-        styleButtonsOtherButtons(redoButton);
-        styleButtonsOtherButtons(newWindowButton);
-        newWindowButton.setPrefWidth(185);
-        styleButtonsOtherButtons(copyThirdFluteButton);
-        copyThirdFluteButton.setPrefWidth(245);
-        styleButtonsOtherButtons(Wiederholungszeichen);
-        styleButtonsOtherButtons(scanImportButton);
-        scanImportButton.setTooltip(new Tooltip("Griffnoten, Wiederholungen und Text aus einem Scan übernehmen"));
-        styleButtonsOtherButtons(pauseStrokeButton);
-        styleButtonsOtherButtons(addFreeTextButton);
-        styleButtonsOtherButtons(emptyBlockButton);
-        styleHelpButton(helpButton);
-        stylePageButton(leftPageButton);
-        stylePageButton(rightPageButton);
+        setupRepeatPalette();
         setupPageTextFields();
         addIconsToNoteButtons();
         setupTooltips();
@@ -590,11 +558,11 @@ public class Controller {
         undoButton.setTooltip(new Tooltip("Letzte Änderung rückgängig machen (Strg+Z)"));
         redoButton.setTooltip(new Tooltip("Rückgängig gemachte Änderung wiederherstellen (Strg+Umschalt+Z)"));
         emptyBlockButton.setTooltip(new Tooltip("41 Notenplätze frei lassen · an den Kanten in ganzen Plätzen anpassen · Enter"));
-        Wiederholungszeichen.setTooltip(new Tooltip("Normalen Strich oder Wiederholungszeichen auswählen"));
         pauseStrokeButton.setTooltip(new Tooltip("Pausenstrich an der aktuellen Position einfügen"));
         addFreeTextButton.setTooltip(new Tooltip("Den Text aus dem Eingabefeld auf der Seite platzieren"));
         Speichern.setTooltip(new Tooltip("Die aktuelle Notenschrift als Datei speichern"));
         Laden.setTooltip(new Tooltip("Eine gespeicherte Notenschrift öffnen"));
+        scanImportButton.setTooltip(new Tooltip("Griffnoten, Wiederholungen und Text aus einem Scan übernehmen"));
         printGridPaneButton.setTooltip(new Tooltip("Drucken oder als PDF ausgeben – mit oder ohne Cis/Des-Auffüllung"));
         freeTextInput.setTooltip(new Tooltip("Text eingeben, der auf der Seite erscheinen soll"));
 
@@ -698,26 +666,22 @@ public class Controller {
 
                 Notenmikrofon
                 • Oben rechts auf dem Blatt startet der rote Kreis das Mikrofon. Zum Stoppen auf das Quadrat klicken.
-                • Mikrofon und Instrument lassen sich in der Seitenleiste einstellen.
+                • In der Seitenleiste steht „Mikrofon starten“ über den Mikrofoneinstellungen.
 
                 Wiederholungszeichen und Pausenstrich
-                • „Wiederholungszeichen“ anklicken und eine Variante auswählen:
-                  Normaler Strich |, Doppelstrich ||, Gestrichelter Strich ⋮,
-                  Wiederholungsanfang (┌), zweiter Wiederholungsteil (T) oder Wiederholungsende (┐).
-                • Das Menü zeigt zu jedem Zeichen ein Vorschaubild.
+                • Unter den Notengriffen das gewünschte Wiederholungszeichen oder den Strich direkt anklicken.
                 • Ohne Auswahl wird das Zeichen an der nächsten freien Position eingefügt.
                   Bei einer Auswahl ersetzt es die markierten Noten oder Zeichen.
+                • Ein Wiederholungszeichen aus der Leiste aufs Notenblatt ziehen, um es dort einzufügen.
                 • „Pausenstrich“ fügt einen Pausenstrich an der aktuellen Einfügeposition ein.
                 • Einen markierten Pausenstrich mit gedrückter linker Maustaste zu einer Note ziehen:
                   In ihrer Nähe rastet er ein.
                 • Rechtsklick auf den Pausenstrich und „Pausenstrich frei platzieren“ wählen,
                   dann mit der linken Maustaste an eine beliebige Stelle der Seite ziehen.
                 • Ein Pausenstrich kann mit der rechten Maustaste und „Pausenstrich löschen“ entfernt werden.
-                • Den Button „Wiederholungszeichen“ auf die Seite ziehen, um einen Wiederholungsanfang
-                  an der Zeigerposition im Notenraster einzufügen. Der Pausenstrich kann ebenfalls auf die Seite gezogen werden.
 
                 Freien Text verwenden
-                • Text in „Freien Text eingeben“ schreiben und „Text auf Seite einfügen“ anklicken.
+                • Unter „Seitenlayout“ Text eingeben und „Einfügen“ anklicken.
                 • Der Text wird auf der aktiven Seite platziert.
                 • Einen Text mit gedrückter linker Maustaste an eine andere Stelle ziehen und dort loslassen.
                 • Mit der rechten Maustaste auf einen Text klicken, um die Schriftgröße zu ändern
@@ -1362,7 +1326,6 @@ public class Controller {
         for (Button button : noteButtons) {
             installDragSource(button, "NOTE|" + button.getText() + "|NORMAL");
         }
-        installDragSource(Wiederholungszeichen, "SPECIAL|REPEAT_START");
         installDragSource(pauseStrokeButton, "SPECIAL|PAUSE");
 
         pageCanvas.setOnDragOver(event -> {
@@ -1945,10 +1908,19 @@ public class Controller {
         if (payload[0].equals("SPECIAL") && payload.length >= 2) {
             switch (payload[1]) {
                 case "PAUSE" -> addPauseStroke();
-                case "REPEAT_START", "REPEAT_END" -> {
-                    return insertDroppedToken(activeGridPane,
-                            "WIEDERHOLUNG|" + (payload[1].equals("REPEAT_START") ? "ANFANG" : "ENDE"),
-                            event.getSceneX(), event.getSceneY());
+                case "REPEAT_START", "REPEAT_END", "REPEAT" -> {
+                    String type = switch (payload[1]) {
+                        case "REPEAT_START" -> "ANFANG";
+                        case "REPEAT_END" -> "ENDE";
+                        default -> payload.length == 3 ? payload[2] : "";
+                    };
+                    Wiederholungsart symbol;
+                    try {
+                        symbol = Wiederholungsart.valueOf(type);
+                    } catch (IllegalArgumentException ignored) {
+                        return false;
+                    }
+                    return insertDroppedToken(activeGridPane, "WIEDERHOLUNG|" + symbol.name(), event.getSceneX(), event.getSceneY());
                 }
                 default -> {
                     return false;
@@ -2349,16 +2321,6 @@ public class Controller {
         addPauseStroke();
     }
 
-    @FXML
-    private void handleRepeatStartAction(ActionEvent event) {
-        addWiederholungszeichen(Wiederholungsart.ANFANG);
-    }
-
-    @FXML
-    private void handleRepeatEndAction(ActionEvent event) {
-        addWiederholungszeichen(Wiederholungsart.ENDE);
-    }
-
     private void addPauseStroke() {
         if (rowOffset >= 119) {
             reportInsertionFailure("Diese Seite ist voll. Bitte die andere Seite wählen.");
@@ -2598,12 +2560,20 @@ public class Controller {
     }
 
     private enum Wiederholungsart {
-        EINZELSTRICH,
-        DOPPELSTRICH,
-        GESTRICHELT,
-        ANFANG,
-        MITTE,
-        ENDE
+        EINZELSTRICH("Einfach", "Normaler Strich"),
+        DOPPELSTRICH("Doppelt", "Doppelstrich"),
+        GESTRICHELT("Gestrichelt", "Gestrichelter Strich"),
+        ANFANG("Anfang", "Wiederholungsanfang"),
+        MITTE("Mitte", "Zweiter Wiederholungsteil"),
+        ENDE("Ende", "Wiederholungsende");
+
+        private final String label;
+        private final String title;
+
+        Wiederholungsart(String label, String title) {
+            this.label = label;
+            this.title = title;
+        }
     }
 
     private void addHorizontalRepeatLine(int startColumn, int startRow) {
@@ -2647,44 +2617,42 @@ public class Controller {
         });
     }
 
-    @FXML
-    private void handleWiederholungszeichenAction(ActionEvent event) {
-
-        ContextMenu menu = new ContextMenu();
-        registerContextMenuEscape(menu);
-
-        menu.getItems().addAll(
-                repeatMenuItem("Wiederholungsanfang", Wiederholungsart.ANFANG),
-                repeatMenuItem("Wiederholungsmitte", Wiederholungsart.MITTE),
-                repeatMenuItem("Wiederholungsende", Wiederholungsart.ENDE),
-                new SeparatorMenuItem(),
-                repeatMenuItem("Normaler Strich", Wiederholungsart.EINZELSTRICH),
-                repeatMenuItem("Gestrichelter Strich", Wiederholungsart.GESTRICHELT),
-                repeatMenuItem("Doppelstrich", Wiederholungsart.DOPPELSTRICH));
-        if (activeContextMenu != null) activeContextMenu.hide();
-        activeContextMenu = menu;
-        menu.setOnHidden(hidden -> {
-            if (activeContextMenu == menu) activeContextMenu = null;
-        });
-        menu.show(Wiederholungszeichen, javafx.geometry.Side.BOTTOM, 0, 0);
-    }
-
-    private MenuItem repeatMenuItem(String title, Wiederholungsart art) {
-        MenuItem item = new MenuItem(title, repeatPreview(art));
-        item.setOnAction(event -> addOrReplaceRepeatMarker(art));
-        return item;
+    private void setupRepeatPalette() {
+        for (int i = 0; i < 3; i++) {
+            ColumnConstraints column = new ColumnConstraints();
+            column.setPercentWidth(100.0 / 3);
+            repeatPalette.getColumnConstraints().add(column);
+        }
+        List<Wiederholungsart> symbols = List.of(Wiederholungsart.ANFANG, Wiederholungsart.MITTE,
+                Wiederholungsart.ENDE, Wiederholungsart.EINZELSTRICH, Wiederholungsart.DOPPELSTRICH,
+                Wiederholungsart.GESTRICHELT);
+        for (int i = 0; i < symbols.size(); i++) {
+            Wiederholungsart symbol = symbols.get(i);
+            Button button = new Button(symbol.label, repeatPreview(symbol));
+            button.getStyleClass().addAll("editor-button", "symbol-tile");
+            button.setAccessibleText(symbol.title);
+            button.setTooltip(new Tooltip(symbol.title + "\nKlicken oder aufs Notenblatt ziehen."));
+            button.setContentDisplay(ContentDisplay.TOP);
+            button.setGraphicTextGap(1);
+            button.setMaxWidth(Double.MAX_VALUE);
+            button.setOnAction(event -> addOrReplaceRepeatMarker(symbol));
+            noteInputButtons.add(button);
+            installDragSource(button, "SPECIAL|REPEAT|" + symbol.name());
+            repeatPalette.add(button, i % 3, i / 3);
+        }
+        Line pause = new Line(0, 0, 0, 21);
+        pause.setStrokeWidth(2.5);
+        pauseStrokeButton.setGraphic(pause);
     }
 
     private ImageView repeatPreview(Wiederholungsart art) {
-        // Render crisp line drawings on white so the menu pictures remain
-        // legible in every theme and match the actual notation.
         Pane drawing = new Pane();
         drawing.setPrefSize(56, 70);
         drawing.resize(56, 70);
-        drawing.setStyle("-fx-background-color: white;");
         double center = 28;
+        double strokeWidth = 3.4;
         Line bar = new Line(center, 8, center, 62);
-        bar.setStrokeWidth(2);
+        bar.setStrokeWidth(strokeWidth);
         bar.setStrokeLineCap(javafx.scene.shape.StrokeLineCap.BUTT);
         drawing.getChildren().add(bar);
         if (art == Wiederholungsart.GESTRICHELT) bar.getStrokeDashArray().setAll(4.0, 4.0);
@@ -2692,19 +2660,21 @@ public class Controller {
             bar.setStartX(center - 3);
             bar.setEndX(center - 3);
             Line second = new Line(center + 3, 8, center + 3, 62);
-            second.setStrokeWidth(2);
+            second.setStrokeWidth(strokeWidth);
             drawing.getChildren().add(second);
         }
         if (art == Wiederholungsart.ANFANG || art == Wiederholungsart.MITTE || art == Wiederholungsart.ENDE) {
             Line cap = new Line(art == Wiederholungsart.ANFANG ? center : 8, 8,
                     art == Wiederholungsart.ENDE ? center : 48, 8);
-            cap.setStrokeWidth(2);
+            cap.setStrokeWidth(strokeWidth);
             cap.setStrokeLineCap(javafx.scene.shape.StrokeLineCap.BUTT);
             drawing.getChildren().add(cap);
         }
         drawing.applyCss();
-        ImageView preview = new ImageView(drawing.snapshot(null, null));
-        preview.setFitWidth(40);
+        var parameters = new javafx.scene.SnapshotParameters();
+        parameters.setFill(Color.TRANSPARENT);
+        ImageView preview = new ImageView(drawing.snapshot(parameters, null));
+        preview.setFitHeight(56);
         preview.setPreserveRatio(true);
         preview.setSmooth(true);
         preview.setAccessibleText(art.name());
@@ -3374,6 +3344,7 @@ public class Controller {
         }
     }
     private void setupNoteButton(Button button) {
+        button.getStyleClass().addAll("editor-button", "note-tile");
         noteInputButtons.add(button);
         button.setOnMouseClicked(event -> {
 
@@ -3719,14 +3690,7 @@ public class Controller {
             if (attachedRepeat(tokenForGridNode(note)) != null) {
                 Menu repeat = new Menu("Wiederholungszeichen am Griff");
                 for (Wiederholungsart style : Wiederholungsart.values()) {
-                    MenuItem option = new MenuItem(switch (style) {
-                        case ANFANG -> "Wiederholungsanfang";
-                        case MITTE -> "Wiederholungsmitte";
-                        case ENDE -> "Wiederholungsende";
-                        case EINZELSTRICH -> "Normaler Strich";
-                        case DOPPELSTRICH -> "Doppelstrich";
-                        case GESTRICHELT -> "Gestrichelter Strich";
-                    });
+                    MenuItem option = new MenuItem(style.title);
                     option.setOnAction(event -> changeAttachedRepeat(note, style));
                     repeat.getItems().add(option);
                 }
@@ -4145,96 +4109,6 @@ public class Controller {
         drawGriffOnGrid(griff, baseNote + "|" + modifier.name(), modifier, repeat);
     }
 
-    private void styleButtonsOtherButtons(Button button) {
-        boolean primary = button == Speichern || button == Laden || button == printGridPaneButton;
-        boolean tool = button == Wiederholungszeichen || button == pauseStrokeButton || button == addFreeTextButton;
-
-        String normalBackground = primary ? "#2563EB" : tool ? "#0F766E" : "#FFFFFF";
-        String normalBorder = primary ? "#1D4ED8" : tool ? "#0D9488" : "#D5E0EC";
-        String normalText = (primary || tool) ? "#FFFFFF" : "#203040";
-        String hoverBackground = primary ? "#1D4ED8" : tool ? "#115E59" : "#EEF4FB";
-        String hoverBorder = primary ? "#1E40AF" : tool ? "#0F766E" : "#3B82F6";
-        String weight = "-fx-font-weight: 600; ";
-
-        String normalStyle = "-fx-background-color: " + normalBackground + "; " +
-                "-fx-border-color: " + normalBorder + "; " +
-                "-fx-border-width: 1px; " +
-                "-fx-font-size: 13px; " +
-                weight +
-                "-fx-text-fill: " + normalText + "; " +
-                "-fx-background-radius: 10px; " +
-                "-fx-border-radius: 10px; " +
-                "-fx-padding: 8 12;";
-        String hoverStyle = "-fx-background-color: " + hoverBackground + "; " +
-                "-fx-border-color: " + hoverBorder + "; " +
-                "-fx-border-width: 1px; " +
-                "-fx-font-size: 13px; " +
-                weight +
-                "-fx-text-fill: " + normalText + "; " +
-                "-fx-background-radius: 10px; " +
-                "-fx-border-radius: 10px; " +
-                "-fx-padding: 8 12;";
-
-        button.setStyle(normalStyle);
-        button.setOnMouseEntered(e -> button.setStyle(hoverStyle));
-        button.setOnMouseExited(e -> button.setStyle(normalStyle));
-        button.setCursor(Cursor.HAND);
-        button.setPrefWidth(150);
-        button.setPrefHeight(42);
-    }
-
-    private void styleHelpButton(Button button) {
-        String normalStyle = "-fx-background-color: transparent; " +
-                "-fx-border-color: transparent; " +
-                "-fx-text-fill: #1565C0; " +
-                "-fx-font-size: 13px; " +
-                "-fx-font-weight: bold; " +
-                "-fx-underline: true; " +
-                "-fx-padding: 2 4; " +
-                "-fx-alignment: CENTER_LEFT; " +
-                "-fx-cursor: hand;";
-        // Der Hilfe-/Kontakt-Link bleibt auch beim Überfahren ohne Hintergrund.
-        String hoverStyle = normalStyle;
-        button.setStyle(normalStyle);
-        button.setPrefWidth(Region.USE_COMPUTED_SIZE);
-        button.setMaxWidth(Region.USE_COMPUTED_SIZE);
-        button.setPrefHeight(28);
-        button.setOnMouseEntered(event -> button.setStyle(hoverStyle));
-        button.setOnMouseExited(event -> button.setStyle(normalStyle));
-    }
-
-    private void styleButtonsNotes(Button button) {
-        String normalStyle = "-fx-background-color: #FFFFFF; " +
-                "-fx-border-color: #D5E0EC; " +
-                "-fx-border-width: 1px; " +
-                "-fx-font-size: 11px; " +
-                "-fx-font-weight: 600; " +
-                "-fx-text-fill: #203040; " +
-                "-fx-background-radius: 10px; " +
-                "-fx-border-radius: 10px; " +
-                "-fx-padding: 3 3 4 3;";
-        String hoverStyle = "-fx-background-color: #EAF3FF; " +
-                "-fx-border-color: #3B82F6; " +
-                "-fx-border-width: 1px; " +
-                "-fx-font-size: 11px; " +
-                "-fx-font-weight: 600; " +
-                "-fx-text-fill: #0F4C81; " +
-                "-fx-background-radius: 10px; " +
-                "-fx-border-radius: 10px; " +
-                "-fx-padding: 3 3 4 3;";
-        button.setStyle(normalStyle);
-        button.setOnMouseEntered(e -> button.setStyle(hoverStyle));
-        button.setOnMouseExited(e -> button.setStyle(normalStyle));
-        button.setCursor(Cursor.HAND);
-        // Kompakte Notenkacheln: die Beschriftung bleibt lesbar, die
-        // Notenbuttons nehmen aber deutlich weniger Platz ein.
-        button.setMinWidth(68);
-        button.setPrefWidth(68);
-        button.setMaxWidth(68);
-        button.setPrefHeight(100);
-        button.setOnMouseExited(e -> styleButtonsNotes(button));
-    }
-
     @FXML
     private void handleSelectLeftPage(ActionEvent event) {
         selectPage(Gridpane1);
@@ -4496,26 +4370,14 @@ public class Controller {
         updatePageButtonStyles();
     }
 
-    private void stylePageButton(Button button) {
-        button.setPrefWidth(145);
-        button.setPrefHeight(38);
-        button.setStyle("-fx-background-color: #ECEFF1; -fx-border-color: #CFD8DC; " +
-                "-fx-border-radius: 6px; -fx-background-radius: 6px; -fx-font-weight: bold;");
-    }
-
     private void updatePageButtonStyles() {
         updateActivePageIndicator();
         if (leftPageButton == null || rightPageButton == null || activeGridPane == null) {
             return;
         }
 
-        String selectedStyle = "-fx-background-color: #1976D2; -fx-text-fill: white; " +
-                "-fx-border-color: #1565C0; -fx-border-radius: 6px; -fx-background-radius: 6px; -fx-font-weight: bold;";
-        String normalStyle = "-fx-background-color: #ECEFF1; -fx-text-fill: #263238; " +
-                "-fx-border-color: #CFD8DC; -fx-border-radius: 6px; -fx-background-radius: 6px; -fx-font-weight: bold;";
-
-        leftPageButton.setStyle(activeGridPane == Gridpane1 ? selectedStyle : normalStyle);
-        rightPageButton.setStyle(activeGridPane == Gridpane2 ? selectedStyle : normalStyle);
+        leftPageButton.pseudoClassStateChanged(ACTIVE_PAGE, activeGridPane == Gridpane1);
+        rightPageButton.pseudoClassStateChanged(ACTIVE_PAGE, activeGridPane == Gridpane2);
     }
 
     private void updateActivePageIndicator() {
@@ -5563,8 +5425,8 @@ public class Controller {
                 Map.entry(A1, "A1.png")
         );
 
-        final double ICON_MAX_WIDTH = 54;
-        final double ICON_MAX_HEIGHT = 54;
+        final double ICON_MAX_WIDTH = 51;
+        final double ICON_MAX_HEIGHT = 82;
 
         for (Map.Entry<Button, String> e : mapping.entrySet()) {
             Button btn = e.getKey();
@@ -5595,10 +5457,9 @@ public class Controller {
                 iv.setSmooth(true);
                 iv.setPickOnBounds(false);
 
-                // Lege grafisches Icon links neben dem Text
                 btn.setGraphic(iv);
-                btn.setContentDisplay(ContentDisplay.BOTTOM); // Bild links vom Text
-                btn.setGraphicTextGap(3); // kompakter Abstand zwischen Bild und Text
+                btn.setContentDisplay(ContentDisplay.TOP);
+                btn.setGraphicTextGap(2);
             } catch (IOException ex) {
                 ex.printStackTrace();
             }

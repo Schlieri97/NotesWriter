@@ -23,12 +23,12 @@
 <?import javafx.geometry.Insets?>
 
 <AnchorPane xmlns="http://javafx.com/javafx/16" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.code.noteswriter.Controller"
-            style="-fx-background-color: #EEF3F8;">
+            stylesheets="@EditorControls.css" style="-fx-background-color: #EEF3F8;">
     <HBox spacing="16.0" AnchorPane.topAnchor="16.0" AnchorPane.leftAnchor="16.0"
           AnchorPane.rightAnchor="16.0" AnchorPane.bottomAnchor="16.0">
 
         <!-- Linker Bereich: DIN-A4-Seite + Grids -->
-        <StackPane fx:id="printArea" minWidth="0.0" minHeight="0.0" HBox.hgrow="ALWAYS">
+        <StackPane fx:id="printArea" minWidth="0.0" prefWidth="0.0" minHeight="0.0" HBox.hgrow="ALWAYS">
             <!--
                 Die Seite hat ein festes Koordinatensystem. Seite und Noten werden
                 gemeinsam über pageContent skaliert, damit ihre Positionen immer
@@ -87,8 +87,8 @@
                         <Label fx:id="microphoneOverlayError" text="Mikrofon nicht verfügbar" visible="false"
                                style="-fx-text-fill: #B71C1C; -fx-font-size: 15px; -fx-font-weight: bold;" />
                         <Button fx:id="microphoneOverlayButton" onAction="#handleMicrophoneAction"
-                                contentDisplay="RIGHT" graphicTextGap="9.0" minHeight="36.0"
-                                style="-fx-padding: 5 10; -fx-background-radius: 13; -fx-background-color: #FFF3F3; -fx-cursor: hand; -fx-text-fill: #37474F; -fx-font-size: 16px; -fx-font-weight: bold;" />
+                                contentDisplay="LEFT" graphicTextGap="8.0"
+                                styleClass="editor-button,record-control,sheet-record-control" />
                     </HBox>
                 </StackPane>
             </Group>
@@ -99,142 +99,139 @@
                     style="-fx-background-color: transparent; -fx-background: transparent;"
                     maxWidth="420.0" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED">
             <content>
-                <VBox spacing="14.0" style="-fx-padding: 18; -fx-background-color: #F8FAFC; -fx-border-color: #DCE6F0; -fx-border-width: 0 0 0 1px;">
-                    <VBox spacing="5.0" alignment="CENTER_LEFT">
-                            <Label text="SZ Notenschreiber"
-                                   style="-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #263238;" />
-                            <Button fx:id="helpButton" text="Hilfe &amp; Kontakt"
-                                    onAction="#handleHelpAction" />
+                <VBox spacing="14.0" styleClass="editor-sidebar">
+                    <VBox spacing="6.0">
+                        <HBox alignment="CENTER_LEFT" spacing="8.0">
+                            <Label text="SZ Notenschreiber" styleClass="editor-title" maxWidth="Infinity" HBox.hgrow="ALWAYS" />
+                            <Button fx:id="helpButton" text="Hilfe" onAction="#handleHelpAction" styleClass="help-link-button" />
+                        </HBox>
+                        <HBox spacing="6.0">
+                            <Button fx:id="leftPageButton" text="Linke Seite" onAction="#handleSelectLeftPage" styleClass="editor-button"
+                                    prefWidth="148.0" maxWidth="Infinity" HBox.hgrow="ALWAYS" />
+                            <Button fx:id="rightPageButton" text="Rechte Seite" onAction="#handleSelectRightPage" styleClass="editor-button"
+                                    prefWidth="148.0" maxWidth="Infinity" HBox.hgrow="ALWAYS" />
+                        </HBox>
+                        <HBox spacing="6.0">
+                            <Button fx:id="undoButton" text="↶ Rückgängig" onAction="#handleUndoAction" styleClass="editor-button"
+                                    prefWidth="148.0" maxWidth="Infinity" HBox.hgrow="ALWAYS" />
+                            <Button fx:id="redoButton" text="↷ Wiederherstellen" onAction="#handleRedoAction" styleClass="editor-button"
+                                    prefWidth="148.0" maxWidth="Infinity" HBox.hgrow="ALWAYS" />
+                        </HBox>
                     </VBox>
-                    <HBox spacing="8.0">
-                        <Button fx:id="leftPageButton" text="Linke Seite" onAction="#handleSelectLeftPage" />
-                        <Button fx:id="rightPageButton" text="Rechte Seite" onAction="#handleSelectRightPage" />
-                    </HBox>
-                    <HBox spacing="8.0">
-                        <Button fx:id="undoButton" text="↶ Rückgängig" onAction="#handleUndoAction" />
-                        <Button fx:id="redoButton" text="↷ Wiederherstellen" onAction="#handleRedoAction" />
-                    </HBox>
-                    <Separator />
-                    <Label text="Noten einfügen" style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #37474F;" />
-                    <Label text="Linksklick fügt eine Note ein; eine markierte Note wird ersetzt. Ziehen platziert sie auch zwischen vorhandenen Noten. Rechtsklick zeigt Varianten."
-                           wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #607D8B;" />
-                    <TitledPane text="Tastenkürzel &amp; Tonvarianten" expanded="false" animated="false"
-                                style="-fx-font-size: 13px; -fx-font-weight: bold;">
-                        <content>
-                          <VBox spacing="6.0" style="-fx-padding: 8; -fx-background-color: #EEF5FB;">
-                        <Label text="Tastenkürzel" style="-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #1565C0;" />
-                        <Label text="Grundtöne:  C · D · E · F · G · A · H"
-                               style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
-                        <Label text="B = Ais/B"
-                               style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
-                        <Label text="Halbtöne:  S = Cis/Des · R = Dis/Es"
-                               wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
-                        <Label text="T = Fis/Ges · Z = Gis/As · V oder W = F_1"
-                               wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
-                        <Label text="Hohe Töne:  1–0 = C1 bis A1"
-                               style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
-                        <Separator />
-                        <Label text="Tonvarianten"
-                               style="-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #1565C0;" />
-                        <Label text="Strg + Ton  →  lang"
-                               style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
-                        <Label text="Alt + Ton  →  kurz"
-                               style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
-                        <Label text="Umschalt + Ton  →  Oktav"
-                               style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
-                        <Label text="Strg + Alt + Ton  →  feste"
-                               style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
-                        <Label text="Strg+C / Strg+V → kopieren / einfügen. Lang: Strg+1 für C1, Strg+W für F_1."
-                               wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #37474F;" />
-                        <Label text="Oktav + lang/kurz: Umschalt zusammen mit Strg oder Alt"
-                               wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #607D8B;" />
-                        <Label text="Backspace / Entf  →  Auswahl löschen; Escape  →  Auswahl aufheben"
-                               wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #607D8B;" />
-                        <Label text="Strg + Z  →  Rückgängig; Strg + Umschalt + Z  →  Wiederherstellen"
-                               wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #607D8B;" />
-                          </VBox>
-                        </content>
-                    </TitledPane>
-                    <Label fx:id="keyboardStatus" text="Tastenkürzel gelten außerhalb von Textfeldern. C spielt C1."
-                           wrapText="true" minHeight="32.0" style="-fx-font-size: 12px; -fx-text-fill: #1565C0;" />
-                    <FlowPane hgap="5.0" vgap="6.0" prefWrapLength="315.0">
-                        <Button fx:id="Cis_Des" text="Cis_Des"/>
-                        <Button fx:id="D" text="D"/>
-                        <Button fx:id="Dis_Es" text="Dis_Es"/>
-                        <Button fx:id="E" text="E"/>
-                        <Button fx:id="F" text="F"/>
-                        <Button fx:id="F_1" text="F_1"/>
-                        <Button fx:id="Fis_Ges" text="Fis_Ges"/>
-                        <Button fx:id="G" text="G"/>
-                        <Button fx:id="Gis_As" text="Gis_As"/>
-                        <Button fx:id="A" text="A"/>
-                        <Button fx:id="Ais_B" text="Ais_B"/>
-                        <Button fx:id="H" text="H"/>
-                        <Button fx:id="C1" text="C1"/>
-                        <Button fx:id="Cis_Des1" text="Cis_Des1"/>
-                        <Button fx:id="D1" text="D1"/>
-                        <Button fx:id="Dis_Es1" text="Dis_Es1"/>
-                        <Button fx:id="E1" text="E1"/>
-                        <Button fx:id="Fis_Ges1" text="Fis_Ges1"/>
-                        <Button fx:id="F1" text="F1"/>
-                        <Button fx:id="G1" text="G1"/>
-                        <Button fx:id="Gis_As1" text="Gis_As1"/>
-                        <Button fx:id="A1" text="A1"/>
-                    </FlowPane>
-                    <Button fx:id="emptyBlockButton" text="Leerer Notenblock"
-                            onAction="#handleEmptyBlockAction" />
-                    <Label text="Fügt 41 freie Notenplätze ein. Auf den Leerblock zeigen und mit Tastatur +/− (auch Numpad) anpassen; weitere Größen per Rechtsklick. Die Markierung ist nur im Editor sichtbar und wird nicht gedruckt."
-                           wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #607D8B;" />
-                    <Separator />
-                    <HBox spacing="8.0">
-                        <Button fx:id="Wiederholungszeichen" text="Wiederholungen"
-                                onAction="#handleWiederholungszeichenAction" />
-                        <Button fx:id="pauseStrokeButton" text="Pausenstrich"
-                                onAction="#handlePauseStrokeAction" />
-                    </HBox>
-                    <Separator />
-                    <Label text="Freien Text eingeben und anschließend auf der Seite verschieben. Rechtsklick ändert die Schriftgröße oder löscht ihn."
-                           wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #607D8B;" />
-                    <TextField fx:id="freeTextInput" promptText="Freien Text eingeben" />
-                    <Button fx:id="addFreeTextButton" text="Freitext"
-                            onAction="#handleAddFreeTextAction" />
-                    <Separator />
-                    <VBox spacing="7.0" style="-fx-padding: 10; -fx-background-color: #E6F4EE; -fx-background-radius: 8; -fx-text-base-color: #000000; -fx-text-background-color: #000000; -fx-text-inner-color: #000000;">
-                        <Label text="Notenmikrofon" style="-fx-font-weight: bold; -fx-text-fill: #000000;" />
+
+                    <VBox fx:id="microphoneTools" spacing="6.0" styleClass="editor-card">
+                        <Label text="Notenmikrofon" styleClass="section-title" />
+                        <Button fx:id="microphoneButton" text="Mikrofon starten" onAction="#handleMicrophoneAction"
+                                styleClass="editor-button,record-control" maxWidth="Infinity" graphicTextGap="8.0" />
+                        <Label fx:id="microphoneStatus" text="Mikrofon aus. Es werden keine Tondateien gespeichert."
+                               wrapText="true" minHeight="32.0" styleClass="editor-status" />
                         <TitledPane text="Mikrofoneinstellungen" expanded="false" animated="false">
-                          <content>
-                            <VBox spacing="7.0">
-                        <ComboBox fx:id="microphoneDevice" maxWidth="Infinity" style="-fx-text-base-color: #000000; -fx-text-background-color: #000000;" />
-                        <ComboBox fx:id="microphoneInstrument" maxWidth="Infinity" style="-fx-text-base-color: #000000; -fx-text-background-color: #000000;" />
-                        <HBox spacing="8.0" alignment="CENTER_LEFT">
-                            <Label text="Kammerton A (Hz)" labelFor="$concertPitch" style="-fx-text-fill: #000000;" />
-                            <Spinner fx:id="concertPitch" prefWidth="95.0" editable="false" style="-fx-text-inner-color: #000000;" />
-                        </HBox>
-                        <HBox spacing="8.0" alignment="CENTER_LEFT">
-                            <Label text="Grifflage (Oktaven)" labelFor="$microphoneOctave" style="-fx-text-fill: #000000;" />
-                            <Spinner fx:id="microphoneOctave" prefWidth="95.0" editable="false" style="-fx-text-inner-color: #000000;" />
-                        </HBox>
-                        <Label text="Ces-Vorgabe: −1. D_Oktav ca. 550 Hz, D ca. 1124 Hz, D1 ca. 2207 Hz. Bei Instrumentwechsel wird die Vorgabe neu gesetzt."
-                               wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #000000;" />
-                        <Label text="Empfindlichkeit: links empfindlicher, rechts weniger" wrapText="true" style="-fx-text-fill: #000000;" />
-                        <Slider fx:id="microphoneThreshold" min="-60" max="-20" value="-40" />
-                            </VBox>
-                          </content>
+                            <content>
+                                <VBox spacing="6.0">
+                                    <Label text="Eingabegerät" labelFor="$microphoneDevice" styleClass="editor-hint" />
+                                    <ComboBox fx:id="microphoneDevice" maxWidth="Infinity" />
+                                    <Label text="Instrument" labelFor="$microphoneInstrument" styleClass="editor-hint" />
+                                    <ComboBox fx:id="microphoneInstrument" maxWidth="Infinity" />
+                                    <HBox spacing="6.0" alignment="CENTER_LEFT">
+                                        <Label text="Kammerton A (Hz)" labelFor="$concertPitch" />
+                                        <Spinner fx:id="concertPitch" prefWidth="78.0" editable="false" />
+                                    </HBox>
+                                    <HBox spacing="6.0" alignment="CENTER_LEFT">
+                                        <Label text="Grifflage (Oktaven)" labelFor="$microphoneOctave" />
+                                        <Spinner fx:id="microphoneOctave" prefWidth="78.0" editable="false" />
+                                    </HBox>
+                                    <Label text="Ces-Vorgabe −1. D_Oktav ca. 550 Hz, D ca. 1124 Hz, D1 ca. 2207 Hz. Ein Instrumentwechsel setzt die Vorgabe neu."
+                                           wrapText="true" styleClass="editor-hint" />
+                                    <Label text="Empfindlichkeit · links empfindlicher" wrapText="true" styleClass="editor-hint" />
+                                    <Slider fx:id="microphoneThreshold" min="-60" max="-20" value="-40" accessibleText="Mikrofonempfindlichkeit" />
+                                    <Label text="Einzeltöne kurz halten. Für denselben Ton kurz pausieren. Die Noten erscheinen auf der aktiven Seite."
+                                           wrapText="true" styleClass="editor-hint" />
+                                </VBox>
+                            </content>
                         </TitledPane>
-                        <Button fx:id="microphoneButton" text="Mikrofon starten" onAction="#handleMicrophoneAction" style="-fx-text-fill: #000000;" />
-                        <Label fx:id="microphoneStatus" text="Mikrofon aus. Es werden keine Tondateien gespeichert." wrapText="true" minHeight="40.0" style="-fx-text-fill: #000000;" />
-                        <Label text="Einzeltöne kurz halten. Gleicher Ton erneut: dazwischen kurz pausieren. Einfügen auf der aktiven Seite, ohne automatische Notenlängen."
-                               wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #000000;" />
                     </VBox>
-                    <Separator />
-                    <Label text="Weitere Aktionen" style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #37474F;" />
-                    <Button fx:id="newWindowButton" text="Neues Fenster öffnen" onAction="#handleOpenNewWindow" />
-                    <Button fx:id="Speichern" text="Speichern" onAction="#handleSaveToFile" />
-                    <Button fx:id="Laden" text="Laden" onAction="#handleLoadChoice" />
-                    <Button fx:id="scanImportButton" text="Scan importieren" onAction="#handleScanImport" />
-                    <Button fx:id="printGridPaneButton" onAction="#handlePrintGridPaneAction" text="Drucken / PDF exportieren" />
-                    <Button fx:id="copyThirdFluteButton" text="1. Flöte → 3. Flöte (Oktave tiefer)"
-                            onAction="#handleCopyThirdFlute" />
+
+                    <VBox spacing="7.0">
+                        <Label text="Noten einfügen" styleClass="section-title" />
+                        <TitledPane text="Tastenkürzel &amp; Tonvarianten" expanded="false" animated="false">
+                            <content>
+                                <VBox spacing="4.0">
+                                    <Label text="Grundtöne · C, D, E, F, G, A, H" styleClass="editor-hint" />
+                                    <Label text="B = Ais/B · S = Cis/Des · R = Dis/Es" wrapText="true" styleClass="editor-hint" />
+                                    <Label text="T = Fis/Ges · Z = Gis/As · V oder W = F_1" wrapText="true" styleClass="editor-hint" />
+                                    <Label text="Hohe Töne · 1–0 für C1 bis A1" styleClass="editor-hint" />
+                                    <Separator />
+                                    <Label text="Strg für lang · Alt für kurz · Umschalt für Oktav" wrapText="true" styleClass="editor-hint" />
+                                    <Label text="Strg+Alt für feste · Umschalt+Strg für Oktav lang · Umschalt+Alt für Oktav kurz"
+                                           wrapText="true" styleClass="editor-hint" />
+                                    <Label text="Strg+1 für langes C1 · Strg+W für langes F_1" wrapText="true" styleClass="editor-hint" />
+                                    <Label text="Strg+C kopiert · Strg+V fügt ein" wrapText="true" styleClass="editor-hint" />
+                                    <Label text="Backspace / Entf löscht · Escape hebt die Auswahl auf" wrapText="true" styleClass="editor-hint" />
+                                    <Label text="Strg+Z macht rückgängig · Strg+Umschalt+Z stellt wieder her" wrapText="true" styleClass="editor-hint" />
+                                </VBox>
+                            </content>
+                        </TitledPane>
+                        <Label fx:id="keyboardStatus" text="Klicken oder ziehen · Rechtsklick für Varianten"
+                               wrapText="true" styleClass="editor-status" />
+                        <FlowPane fx:id="notePalette" hgap="4.0" vgap="5.0" prefWrapLength="310.0">
+                            <Button fx:id="Cis_Des" text="Cis_Des" />
+                            <Button fx:id="D" text="D" />
+                            <Button fx:id="Dis_Es" text="Dis_Es" />
+                            <Button fx:id="E" text="E" />
+                            <Button fx:id="F" text="F" />
+                            <Button fx:id="F_1" text="F_1" mnemonicParsing="false" />
+                            <Button fx:id="Fis_Ges" text="Fis_Ges" />
+                            <Button fx:id="G" text="G" />
+                            <Button fx:id="Gis_As" text="Gis_As" />
+                            <Button fx:id="A" text="A" />
+                            <Button fx:id="Ais_B" text="Ais_B" />
+                            <Button fx:id="H" text="H" />
+                            <Button fx:id="C1" text="C1" />
+                            <Button fx:id="Cis_Des1" text="Cis_Des1" />
+                            <Button fx:id="D1" text="D1" />
+                            <Button fx:id="Dis_Es1" text="Dis_Es1" />
+                            <Button fx:id="E1" text="E1" />
+                            <Button fx:id="Fis_Ges1" text="Fis_Ges1" />
+                            <Button fx:id="F1" text="F1" />
+                            <Button fx:id="G1" text="G1" />
+                            <Button fx:id="Gis_As1" text="Gis_As1" />
+                            <Button fx:id="A1" text="A1" />
+                        </FlowPane>
+                    </VBox>
+
+                    <VBox spacing="6.0">
+                        <Label text="Wiederholungen und Striche" styleClass="section-title" />
+                        <GridPane fx:id="repeatPalette" hgap="5.0" vgap="5.0" />
+                        <Button fx:id="pauseStrokeButton" text="Pausenstrich" onAction="#handlePauseStrokeAction"
+                                styleClass="editor-button" maxWidth="Infinity" />
+                    </VBox>
+
+                    <VBox fx:id="pageLayoutTools" spacing="6.0" styleClass="editor-card">
+                        <Label text="Seitenlayout" styleClass="section-title" />
+                        <Button fx:id="emptyBlockButton" text="Leerer Notenblock" onAction="#handleEmptyBlockAction"
+                                styleClass="editor-button" maxWidth="Infinity" />
+                        <HBox spacing="6.0" alignment="CENTER_LEFT">
+                            <TextField fx:id="freeTextInput" promptText="Freien Text eingeben" styleClass="sidebar-input"
+                                       minWidth="0.0" HBox.hgrow="ALWAYS" />
+                            <Button fx:id="addFreeTextButton" text="Einfügen" accessibleText="Freitext einfügen"
+                                    onAction="#handleAddFreeTextAction" styleClass="editor-button" />
+                        </HBox>
+                    </VBox>
+
+                    <VBox spacing="6.0">
+                        <Label text="Weitere Aktionen" styleClass="section-title" />
+                        <HBox spacing="6.0">
+                            <Button fx:id="Speichern" text="Speichern" onAction="#handleSaveToFile" styleClass="editor-button,action-primary"
+                                    prefWidth="148.0" maxWidth="Infinity" HBox.hgrow="ALWAYS" />
+                            <Button fx:id="Laden" text="Laden" onAction="#handleLoadChoice" styleClass="editor-button"
+                                    prefWidth="148.0" maxWidth="Infinity" HBox.hgrow="ALWAYS" />
+                        </HBox>
+                        <Button fx:id="newWindowButton" text="Neues Fenster öffnen" onAction="#handleOpenNewWindow" styleClass="editor-button" maxWidth="Infinity" />
+                        <Button fx:id="scanImportButton" text="Scan importieren" onAction="#handleScanImport" styleClass="editor-button" maxWidth="Infinity" />
+                        <Button fx:id="printGridPaneButton" text="Drucken / PDF exportieren" onAction="#handlePrintGridPaneAction" styleClass="editor-button" maxWidth="Infinity" />
+                        <Button fx:id="copyThirdFluteButton" text="1. Flöte → 3. Flöte (Oktave tiefer)" onAction="#handleCopyThirdFlute"
+                                styleClass="editor-button" maxWidth="Infinity" />
+                    </VBox>
                 </VBox>
             </content>
         </ScrollPane>

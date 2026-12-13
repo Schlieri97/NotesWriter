@@ -13,8 +13,8 @@ https://github.com/user-attachments/assets/9d980379-5ff9-4c12-b3c6-ab471a30ced9
 
 ## Notenmikrofon
 
-Im Bereich **Noten einfügen → Notenmikrofon** die **Mikrofoneinstellungen**
-aufklappen, Mikrofon und Instrument wählen, danach **Mikrofon starten** drücken.
+**Mikrofon starten** steht oben im Bereich **Notenmikrofon**. Gerät und Instrument
+lassen sich darunter in den **Mikrofoneinstellungen** wählen.
 Start, Stopp und Status bleiben auch bei eingeklappten Einstellungen sichtbar.
 Voreingestellt ist **Ces-Querflöte (Halbton tiefer)**: Zur gehörten Tonhöhe wird
 ein Halbton addiert, um den notierten Ton zu erhalten. Zusätzlich stehen C-Querflöte,
@@ -114,10 +114,9 @@ Pausen und Leerblöcke werden mitkopiert; Bögen werden übernommen, wenn alle
 zugehörigen Noten ausgewählt sind. Ein Einfügen lässt sich als ein Schritt rückgängig machen.
 In Textfeldern gelten weiterhin die normalen Kopier- und Einfügetasten.
 
-Auf einen Leerblock zeigen oder ihn markieren und mit **+ / − auf der Tastatur (auch Numpad)** seine Größe
-ändern. Unter **Wiederholungen** zeigen Vorschaubilder die verfügbaren Zeichen, darunter
-den zweiten Wiederholungsteil als **T**. Anfang, T und Ende rahmen Marschteile ein;
-der gestrichelte Strich hat gleichmäßige, klar getrennte Segmente.
+**Seitenlayout → Leerer Notenblock** fügt Platz auf dem Blatt ein. Auf einen Leerblock
+zeigen oder ihn markieren und mit **+ / −** seine Größe ändern. Direkt unter den
+Notengriffen lassen sich Wiederholungszeichen, Striche und der Pausenstrich anklicken.
 
 Der PDF-/Papierdruck verwendet eine rechteckige A4-Seite ohne runde Ecken.
 
@@ -236,7 +235,7 @@ zum Beispiel `Seite1;BOGEN|40,1;0,18|6`.
 
 - Klick auf Note → fügt Notenbild in die aktuelle Seite ein
 - Note per Drag-and-Drop auf eine Seite ziehen → an der Zeigerposition einfügen, auch zwischen vorhandenen Noten
-- **Wiederholungszeichen verschieben** → alle fünf Varianten direkt am Zeichen oder Querstrich greifen und an die gewünschte Position in der Notenfolge ziehen. Sie rasten am Notenraster ein, auch auf der anderen Seite. Vorheriges Markieren ist nicht nötig; mehrere markierte Zeichen können gemeinsam verschoben werden.
+- **Wiederholungszeichen verschieben** → direkt am Zeichen oder Querstrich greifen und an die gewünschte Position in der Notenfolge ziehen. Sie rasten am Notenraster ein, auch auf der anderen Seite. Mehrere markierte Zeichen lassen sich gemeinsam verschieben.
 - „Tastenkürzel & Tonvarianten“ → Details bei Bedarf aufklappen
 - **„Linke Seite“ / „Rechte Seite“** → wählt die gewünschte Notenseite aus
 - **„Pausenstrich“** → fügt einen waagerechten Pausenstrich ein

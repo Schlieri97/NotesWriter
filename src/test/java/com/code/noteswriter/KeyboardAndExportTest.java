@@ -1,6 +1,7 @@
 package com.code.noteswriter;
 
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.event.Event;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Bounds;
@@ -300,6 +301,7 @@ class KeyboardAndExportTest {
             assertEquals("Mikrofon starten", toggle.getAccessibleText());
             assertEquals("Mikrofon starten", toggle.getText());
             assertEquals(sidebar.getText(), toggle.getText());
+            assertFalse(toggle.getBorder().getStrokes().isEmpty());
             assertTrue(overlay.getBoundsInParent().getMinX() > 1000);
             assertTrue(overlay.getBoundsInParent().getMinY() < 15);
 
@@ -310,6 +312,8 @@ class KeyboardAndExportTest {
             assertEquals("Mikrofon stoppen", toggle.getAccessibleText());
             assertEquals("Mikrofon stoppen", toggle.getText());
             assertEquals(sidebar.getText(), toggle.getText());
+            assertTrue(toggle.getPseudoClassStates().contains(PseudoClass.getPseudoClass("recording")));
+            assertTrue(sidebar.getPseudoClassStates().contains(PseudoClass.getPseudoClass("recording")));
             root.layout();
             var canvas = (StackPane) root.lookup("#pageCanvas");
             var icon = canvas.sceneToLocal(stop.localToScene(stop.getWidth() / 2, stop.getHeight() / 2));
@@ -1346,10 +1350,11 @@ class KeyboardAndExportTest {
     void pageButtonsShowSelectionWithoutSeparateIndicator() throws Exception {
         onFx(() -> {
             assertNull(root.lookup("#pageIndicator"));
-            assertTrue(controller.leftPageButton.getStyle().contains("#1976D2"));
+            var activePage = PseudoClass.getPseudoClass("active-page");
+            assertTrue(controller.leftPageButton.getPseudoClassStates().contains(activePage));
             controller.rightPageButton.fire();
-            assertTrue(controller.rightPageButton.getStyle().contains("#1976D2"));
-            assertFalse(controller.leftPageButton.getStyle().contains("#1976D2"));
+            assertTrue(controller.rightPageButton.getPseudoClassStates().contains(activePage));
+            assertFalse(controller.leftPageButton.getPseudoClassStates().contains(activePage));
         });
     }
 
@@ -2272,6 +2277,9 @@ class KeyboardAndExportTest {
                     .filter(node -> node instanceof TitledPane pane && pane.getText().equals("Mikrofoneinstellungen"))
                     .findFirst().orElseThrow();
             assertFalse(settings.isExpanded());
+            Pane microphone = (Pane) root.lookup("#microphoneTools");
+            assertSame(root.lookup("#microphoneButton"), microphone.getChildren().get(1));
+            assertTrue(microphone.getChildren().indexOf(settings) > 1);
             WritableImage image = (WritableImage) call("snapshotPageForPrint");
             Color corner = image.getPixelReader().getColor(1, 1);
             assertEquals(1, corner.getRed(), 0.01);
@@ -2328,24 +2336,36 @@ class KeyboardAndExportTest {
     }
 
     @Test
-    void repeatMenuPicturesShowReferenceShapesAndDashedLineUsesEvenStrokes() throws Exception {
+    void repeatPaletteShowsReferenceShapesAndInsertsEachSignDirectly() throws Exception {
         onFx(() -> {
-            Class<?> type = Class.forName("com.code.noteswriter.Controller$Wiederholungsart");
+            GridPane palette = (GridPane) root.lookup("#repeatPalette");
+            Pane signs = (Pane) palette.getParent();
+            Pane sidebar = (Pane) signs.getParent();
+            assertSame(signs, controller.pauseStrokeButton.getParent());
+            assertEquals(sidebar.getChildren().indexOf(root.lookup("#notePalette").getParent()) + 1,
+                    sidebar.getChildren().indexOf(signs));
+            assertSame(root.lookup("#pageLayoutTools"), controller.emptyBlockButton.getParent());
+            List<String> kinds = List.of("ANFANG", "MITTE", "ENDE", "EINZELSTRICH", "DOPPELSTRICH", "GESTRICHELT");
+            assertEquals(kinds.size(), palette.getChildren().size());
             var sheet = new java.awt.image.BufferedImage(420, 108, java.awt.image.BufferedImage.TYPE_INT_RGB);
             var graphics = sheet.createGraphics();
             graphics.setColor(java.awt.Color.WHITE);
             graphics.fillRect(0, 0, sheet.getWidth(), sheet.getHeight());
             graphics.setColor(java.awt.Color.BLACK);
             int x = 0;
-            for (String kind : List.of("ANFANG", "MITTE", "ENDE", "EINZELSTRICH", "GESTRICHELT", "DOPPELSTRICH")) {
-                Object variant = java.util.Arrays.stream(type.getEnumConstants())
-                        .filter(value -> value.toString().equals(kind)).findFirst().orElseThrow();
-                var item = (javafx.scene.control.MenuItem) call("repeatMenuItem", kind, variant);
-                assertNotNull(item.getOnAction());
-                var image = ((javafx.scene.image.ImageView) item.getGraphic()).getImage();
+            for (int i = 0; i < kinds.size(); i++) {
+                String kind = kinds.get(i);
+                Button button = (Button) palette.getChildren().get(i);
+                assertNotNull(button.getOnDragDetected());
+                button.fire();
+                assertPosition(slot(controller.Gridpane1, "WIEDERHOLUNG|" + kind), i, 1);
+                var graphic = assertInstanceOf(javafx.scene.image.ImageView.class, button.getGraphic());
+                assertTrue(graphic.getBoundsInLocal().getHeight() >= 55, kind);
+                assertTrue(button.getHeight() >= graphic.getBoundsInLocal().getHeight() + 18, kind);
+                var image = graphic.getImage();
                 var pixels = image.getPixelReader();
-                boolean leftCap = pixels.getColor(12, 8).getBrightness() < 0.3;
-                boolean rightCap = pixels.getColor(44, 8).getBrightness() < 0.3;
+                boolean leftCap = pixels.getColor(12, 8).getOpacity() > 0.5;
+                boolean rightCap = pixels.getColor(44, 8).getOpacity() > 0.5;
                 assertEquals(kind.equals("MITTE") || kind.equals("ENDE"), leftCap, kind);
                 assertEquals(kind.equals("MITTE") || kind.equals("ANFANG"), rightCap, kind);
                 var picture = new java.awt.image.BufferedImage((int) image.getWidth(), (int) image.getHeight(),
@@ -2359,12 +2379,10 @@ class KeyboardAndExportTest {
             }
             graphics.dispose();
             javax.imageio.ImageIO.write(sheet, "png", new java.io.File("target/repeat-previews.png"));
-            call("appendSerializedToken", "WIEDERHOLUNG|MITTE");
             StackPane middle = slot(controller.Gridpane1, "WIEDERHOLUNG|MITTE");
             List<Node> lines = new ArrayList<>();
             call("collectRepeatLines", middle, lines);
             assertEquals(3, lines.size());
-            call("appendSerializedToken", "WIEDERHOLUNG|GESTRICHELT");
             StackPane dashed = slot(controller.Gridpane1, "WIEDERHOLUNG|GESTRICHELT");
             Line bar = (Line) dashed.getChildren().stream().filter(Line.class::isInstance).findFirst().orElseThrow();
             assertEquals(List.of(6.0, 6.0), bar.getStrokeDashArray());
@@ -2407,8 +2425,10 @@ class KeyboardAndExportTest {
                     "Gis_As", "A", "Ais_B", "H", "C1", "Cis_Des1", "D1", "Dis_Es1", "E1",
                     "Fis_Ges1", "F1", "G1", "Gis_As1", "A1")) {
                 Button button = (Button) root.lookup("#" + id);
-                assertInstanceOf(javafx.scene.image.ImageView.class, button.getGraphic(), id);
-                var picture = ((javafx.scene.image.ImageView) button.getGraphic()).getImage();
+                var graphic = assertInstanceOf(javafx.scene.image.ImageView.class, button.getGraphic(), id);
+                assertTrue(graphic.getBoundsInLocal().getHeight() >= 80, id);
+                assertTrue(button.getHeight() >= graphic.getBoundsInLocal().getHeight() + 18, id);
+                var picture = graphic.getImage();
                 assertFalse(picture.isError(), id);
                 assertTrue(picture.getWidth() > 0 && picture.getHeight() > 0, id);
             }
