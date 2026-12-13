@@ -28,7 +28,10 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.CubicCurveTo;
 import javafx.scene.shape.Line;
+import javafx.scene.shape.MoveTo;
 import javafx.scene.shape.Path;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Text;
@@ -285,20 +288,45 @@ class KeyboardAndExportTest {
     }
 
     @Test
-    void microphoneOverlayShowsActiveStateAndIsHiddenAgainWhenStopped() throws Exception {
+    void microphoneOverlayOffersRecordAndStopAtTheTopRightAndStaysOffThePrintout() throws Exception {
         onFx(() -> {
             HBox overlay = (HBox) root.lookup("#microphoneOverlay");
-            Button indicator = (Button) root.lookup("#microphoneOverlayButton");
-            assertFalse(overlay.isVisible());
+            Button toggle = (Button) root.lookup("#microphoneOverlayButton");
+            Button sidebar = (Button) root.lookup("#microphoneButton");
+            assertTrue(overlay.isVisible());
+            assertFalse(overlay.isMouseTransparent());
+            assertNotNull(toggle.getOnAction());
+            assertInstanceOf(Circle.class, toggle.getGraphic());
+            assertEquals("Mikrofon starten", toggle.getAccessibleText());
+            assertEquals("Mikrofon starten", toggle.getText());
+            assertEquals(sidebar.getText(), toggle.getText());
+            assertTrue(overlay.getBoundsInParent().getMinX() > 1000);
+            assertTrue(overlay.getBoundsInParent().getMinY() < 15);
 
             call("setMicrophoneControls", true);
             assertTrue(overlay.isVisible());
-            assertEquals("Mikrofon ist an", indicator.getAccessibleText());
-            assertTrue(((Label) overlay.lookup(".label")).getText().contains("Mikrofon ist an"));
+            Rectangle stop = assertInstanceOf(Rectangle.class, toggle.getGraphic());
+            assertEquals(stop.getWidth(), stop.getHeight());
+            assertEquals("Mikrofon stoppen", toggle.getAccessibleText());
+            assertEquals("Mikrofon stoppen", toggle.getText());
+            assertEquals(sidebar.getText(), toggle.getText());
+            root.layout();
+            var canvas = (StackPane) root.lookup("#pageCanvas");
+            var icon = canvas.sceneToLocal(stop.localToScene(stop.getWidth() / 2, stop.getHeight() / 2));
+            var print = (WritableImage) call("snapshotPageForPrint");
+            assertEquals(Color.WHITE, print.getPixelReader().getColor((int) icon.getX(), (int) icon.getY()));
+            assertTrue(overlay.isVisible());
 
-            call("setMicrophoneControls", false);
-            assertFalse(overlay.isVisible());
-            assertEquals("Mikrofon ist aus", indicator.getAccessibleText());
+            var microphone = Controller.class.getDeclaredField("microphone");
+            microphone.setAccessible(true);
+            microphone.set(controller, new MicrophoneInput());
+            toggle.fire();
+            assertNull(microphone.get(controller));
+            assertTrue(overlay.isVisible());
+            assertInstanceOf(Circle.class, toggle.getGraphic());
+            assertEquals("Mikrofon starten", toggle.getAccessibleText());
+            assertEquals("Mikrofon starten", toggle.getText());
+            assertEquals(sidebar.getText(), toggle.getText());
         });
     }
 
@@ -445,11 +473,44 @@ class KeyboardAndExportTest {
             assertTrue(pauseOverlay.getChildren().isEmpty());
             assertEquals(List.of("D|NORMAL"), tokens(controller.Gridpane1));
 
-            call("appendSerializedToken", "WIEDERHOLUNG|EINZELSTRICH");
-            StackPane repeat = slot(controller.Gridpane1, "WIEDERHOLUNG|EINZELSTRICH");
-            mouseClick(repeat);
-            tap(KeyCode.DELETE);
-            assertEquals(List.of("D|NORMAL"), tokens(controller.Gridpane1));
+            call("appendSerializedToken", "WIEDERHOLUNG|GESTRICHELT");
+            tap(KeyCode.E);
+            StackPane repeat = slot(controller.Gridpane1, "WIEDERHOLUNG|GESTRICHELT");
+            Rectangle hit = (Rectangle) repeat.getChildren().stream().filter(Rectangle.class::isInstance)
+                    .findFirst().orElseThrow();
+            assertTrue(hit.getWidth() > 2);
+            mouseClick(hit);
+            assertNotNull(repeat.getEffect());
+            tap(KeyCode.BACK_SPACE);
+            assertEquals(List.of("D|NORMAL", "E|NORMAL"), tokens(controller.Gridpane1));
+
+            tap(KeyCode.Z, false, true, false);
+            assertEquals(List.of("D|NORMAL", "WIEDERHOLUNG|GESTRICHELT", "E|NORMAL"), tokens(controller.Gridpane1));
+        });
+    }
+
+    @Test
+    void deletingAnAttachedRepeatKeepsItsNoteAndTheFollowingNote() throws Exception {
+        onFx(() -> {
+            call("appendSerializedToken", "D|LANG|ANFANG");
+            tap(KeyCode.E);
+            for (KeyCode key : List.of(KeyCode.BACK_SPACE, KeyCode.DELETE)) {
+                StackPane note = slot(controller.Gridpane1, "D|LANG|ANFANG");
+                Node marker = note.getChildren().stream()
+                        .filter(child -> Boolean.TRUE.equals(child.getProperties().get("attachedRepeat")))
+                        .findFirst().orElseThrow();
+                assertFalse(marker.isMouseTransparent());
+                List<Node> strokes = new ArrayList<>();
+                call("collectRepeatLines", marker, strokes);
+                mouseClick(strokes.getLast());
+                assertNotNull(marker.getEffect());
+                assertNull(note.getEffect());
+                tap(key);
+                assertEquals(List.of("D|LANG", "E|NORMAL"), tokens(controller.Gridpane1));
+                assertSame(note, slot(controller.Gridpane1, "D|LANG"));
+                assertFalse(note.getChildren().contains(marker));
+                tap(KeyCode.Z, false, true, false);
+            }
         });
     }
 
@@ -636,6 +697,98 @@ class KeyboardAndExportTest {
             assertEquals(Color.BLACK, slur.getStroke());
             assertEquals(List.of("D|NORMAL", "E|NORMAL", "WIEDERHOLUNG|EINZELSTRICH"),
                     tokens(controller.Gridpane1));
+        });
+    }
+
+    @Test
+    void backspaceAndDeleteRemoveTheSelectedSlurWithoutDeletingNotes() throws Exception {
+        onFx(() -> {
+            tap(KeyCode.D);
+            tap(KeyCode.E);
+            tap(KeyCode.F);
+            call("restoreSpecialToken", "BOGEN|0,1;1,1");
+            Pane annotations = (Pane) root.lookup("#annotationOverlay");
+            Pane hitAreas = (Pane) root.lookup("#slurHitOverlay");
+            for (KeyCode key : List.of(KeyCode.BACK_SPACE, KeyCode.DELETE)) {
+                Path slur = assertInstanceOf(Path.class, annotations.getChildren().getFirst());
+                mouseClick(hitAreas.getChildren().getFirst());
+                assertNotNull(slur.getEffect());
+
+                tap(key);
+                assertTrue(annotations.getChildren().isEmpty());
+                assertTrue(hitAreas.getChildren().isEmpty());
+                assertEquals(List.of("D|NORMAL", "E|NORMAL", "F|NORMAL"), tokens(controller.Gridpane1));
+
+                tap(KeyCode.Z, false, true, false);
+                assertEquals(1, annotations.getChildren().size());
+                assertEquals(1, hitAreas.getChildren().size());
+            }
+        });
+    }
+
+    @Test
+    void slurContinuesFromTheLastNoteIntoTheNextRowAndItsHeightSurvivesUndoAndLoad() throws Exception {
+        onFx(() -> {
+            call("restoreSpecialToken", "POSITION|40|1");
+            tap(KeyCode.D);
+            tap(KeyCode.E);
+            StackPane first = slot(controller.Gridpane1, "D|NORMAL");
+            StackPane next = slot(controller.Gridpane1, "E|NORMAL");
+            mouseClick(first);
+            Event.fireEvent(next, new MouseEvent(MouseEvent.MOUSE_CLICKED, 1, 1, 1, 1,
+                    MouseButton.PRIMARY, 1, false, true, false, false, false, false, false,
+                    false, false, true, new PickResult(next, 1, 1)));
+            call("handleAddSlurAction", (Object) null);
+
+            Pane annotations = (Pane) root.lookup("#annotationOverlay");
+            Path slur = assertInstanceOf(Path.class, annotations.getChildren().getFirst());
+            assertEquals(4, slur.getElements().size());
+            MoveTo start = (MoveTo) slur.getElements().get(0);
+            CubicCurveTo outgoing = (CubicCurveTo) slur.getElements().get(1);
+            MoveTo incoming = (MoveTo) slur.getElements().get(2);
+            CubicCurveTo end = (CubicCurveTo) slur.getElements().get(3);
+            assertTrue(outgoing.getX() - start.getX() >= 15);
+            assertTrue(end.getX() - incoming.getX() >= 10);
+            assertTrue(outgoing.getY() < start.getY());
+            assertTrue(incoming.getY() < end.getY());
+
+            Pane targets = (Pane) root.lookup("#slurHitOverlay");
+            Path hit = assertInstanceOf(Path.class, targets.getChildren().getFirst());
+            mouseClick(hit);
+            double original = outgoing.getControlY1();
+            tap(KeyCode.SUBTRACT);
+            assertEquals(start.getY() + 1.5, ((MoveTo) slur.getElements().getFirst()).getY(), 0.001);
+            tap(KeyCode.ADD);
+            tap(KeyCode.ADD);
+            double higher = ((CubicCurveTo) slur.getElements().get(1)).getControlY1();
+            assertEquals(original - 4.5, higher, 0.001);
+            assertEquals(higher, ((CubicCurveTo) hit.getElements().get(1)).getControlY1(), 0.001);
+            double raisedStart = ((MoveTo) slur.getElements().getFirst()).getY();
+            assertEquals(start.getY() - 1.5, raisedStart, 0.001);
+            assertEquals(end.getY() - 1.5, ((CubicCurveTo) slur.getElements().get(3)).getY(), 0.001);
+            assertEquals(raisedStart, ((MoveTo) hit.getElements().getFirst()).getY(), 0.001);
+            tap(KeyCode.SUBTRACT);
+            assertEquals(original, ((CubicCurveTo) slur.getElements().get(1)).getControlY1(), 0.001);
+            assertEquals(start.getY(), ((MoveTo) slur.getElements().getFirst()).getY(), 0.001);
+            tap(KeyCode.Z, false, true, false);
+
+            StringWriter buffer = new StringWriter();
+            BufferedWriter writer = new BufferedWriter(buffer);
+            call("writePositionedGridTokens", writer, "Seite1", controller.Gridpane1);
+            call("writeAnnotations", writer, "Seite1", controller.Gridpane1);
+            writer.flush();
+            assertTrue(buffer.toString().contains("Seite1;BOGEN|40,1;0,18|3"));
+            call("loadDocument", new java.io.BufferedReader(new java.io.StringReader(buffer.toString())), false);
+            Path reloaded = assertInstanceOf(Path.class, annotations.getChildren().getFirst());
+            assertEquals(4, reloaded.getElements().size());
+            assertEquals(higher, ((CubicCurveTo) reloaded.getElements().get(1)).getControlY1(), 0.001);
+            assertEquals(raisedStart, ((MoveTo) reloaded.getElements().getFirst()).getY(), 0.001);
+
+            call("restoreSpecialToken", "POSITION|0|35");
+            tap(KeyCode.F);
+            call("restoreSpecialToken", "BOGEN|40,1;0,35");
+            Path acrossThreeRows = assertInstanceOf(Path.class, annotations.getChildren().getLast());
+            assertEquals(6, acrossThreeRows.getElements().size());
         });
     }
 
@@ -1990,14 +2143,14 @@ class KeyboardAndExportTest {
     void appendRemapsPositionedSlursAndRejectsOverflowAtomically() throws Exception {
         onFx(() -> {
             tap(KeyCode.G, false, false, false);
-            String data = "Seite1;POSITION|10|35\nSeite1;D|NORMAL\nSeite1;POSITION|11|35\nSeite1;E|NORMAL\nSeite1;BOGEN|10,35;11,35\n";
+            String data = "Seite1;POSITION|10|35\nSeite1;D|NORMAL\nSeite1;POSITION|11|35\nSeite1;E|NORMAL\nSeite1;BOGEN|10,35;11,35|6\n";
             assertEquals(true, call("loadDocument", new java.io.BufferedReader(new java.io.StringReader(data)), true));
             assertPosition(slot(controller.Gridpane1, "D|NORMAL"), 1, 1);
             StringWriter buffer = new StringWriter();
             BufferedWriter writer = new BufferedWriter(buffer);
             call("writeAnnotations", writer, "Seite1", controller.Gridpane1);
             writer.flush();
-            assertTrue(buffer.toString().contains("BOGEN|1,1;2,1"));
+            assertTrue(buffer.toString().contains("BOGEN|1,1;2,1|6"));
             call("restoreSpecialToken", "POSITION|40|103");
             var before = tokens(controller.Gridpane1);
             assertEquals(false, call("loadDocument", new java.io.BufferedReader(new java.io.StringReader(data)), true));
@@ -2011,7 +2164,10 @@ class KeyboardAndExportTest {
         onFx(() -> {
             Clipboard clipboard = Clipboard.getSystemClipboard();
             ClipboardContent previousClipboard = new ClipboardContent();
-            clipboard.getContentTypes().forEach(type -> previousClipboard.put(type, clipboard.getContent(type)));
+            for (var type : clipboard.getContentTypes()) {
+                Object value = clipboard.getContent(type);
+                if (value != null) previousClipboard.put(type, value);
+            }
             Stage window = new Stage();
             window.setScene(root.getScene());
             window.show();
@@ -2041,7 +2197,7 @@ class KeyboardAndExportTest {
                 tap(KeyCode.E, false, false, false);
                 call("addEmptyBlock", 3);
                 call("restoreSpecialToken", "WIEDERHOLUNG|ANFANG");
-                call("restoreSpecialToken", "BOGEN|0,1;1,1");
+                call("restoreSpecialToken", "BOGEN|0,1;1,1|6");
                 call("setSelectedNotes", List.of(slot(controller.Gridpane1, "D|NORMAL"),
                         slot(controller.Gridpane1, "E|NORMAL"), slot(controller.Gridpane1, "WIEDERHOLUNG|ANFANG")));
                 Pane guides = (Pane) root.lookup("#emptyBlockOverlay");
@@ -2058,7 +2214,7 @@ class KeyboardAndExportTest {
                 BufferedWriter writer = new BufferedWriter(buffer);
                 call(other, "writeAnnotations", writer, "Seite2", other.Gridpane2);
                 writer.flush();
-                assertTrue(buffer.toString().contains("BOGEN|0,1;1,1"));
+                assertTrue(buffer.toString().contains("BOGEN|0,1;1,1|6"));
                 tap(destination, KeyCode.Z, false, true, false);
                 assertTrue(tokens(other.Gridpane2).isEmpty());
                 assertEquals(4, tokens(controller.Gridpane1).size());

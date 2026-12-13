@@ -20,6 +20,7 @@
 <?import javafx.scene.control.Spinner?>
 <?import javafx.scene.control.TitledPane?>
 <?import javafx.scene.shape.Rectangle?>
+<?import javafx.geometry.Insets?>
 
 <AnchorPane xmlns="http://javafx.com/javafx/16" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.code.noteswriter.Controller"
             style="-fx-background-color: #EEF3F8;">
@@ -74,23 +75,21 @@
                         <Pane fx:id="annotationOverlay" pickOnBounds="false"
                               minWidth="1290.0" prefWidth="1290.0" maxWidth="1290.0"
                               minHeight="910.0" prefHeight="910.0" maxHeight="910.0" />
-                        <HBox fx:id="microphoneOverlay" alignment="CENTER" spacing="5.0"
-                              StackPane.alignment="TOP_CENTER" translateX="36.0" translateY="12.0"
-                              pickOnBounds="false" mouseTransparent="true" visible="false"
-                              style="-fx-padding: 3 8 3 5; -fx-background-color: rgba(255,255,255,0.92); -fx-border-color: #D32F2F; -fx-border-width: 1; -fx-background-radius: 12; -fx-border-radius: 12;">
-                            <Button fx:id="microphoneOverlayButton" text="●" mouseTransparent="true" focusTraversable="false"
-                                    minWidth="18.0" prefWidth="18.0" maxWidth="18.0"
-                                    minHeight="18.0" prefHeight="18.0" maxHeight="18.0"
-                                    style="-fx-padding: 0; -fx-background-color: #D32F2F; -fx-background-radius: 50; -fx-text-fill: white; -fx-font-size: 9px; -fx-font-weight: bold; -fx-opacity: 1.0;" />
-                            <Label text="Mikrofon ist an"
-                                   style="-fx-text-fill: #B71C1C; -fx-font-size: 12px; -fx-font-weight: bold;" />
-                        </HBox>
                         <Rectangle fx:id="activePageIndicator"
                                    x="10.0" y="10.0" width="630.0" height="890.0"
                                    arcWidth="10.0" arcHeight="10.0"
                                    fill="TRANSPARENT" stroke="#1976D2" strokeWidth="3.0"
                                    mouseTransparent="true" managed="false" visible="false" />
                     </Pane>
+                    <HBox fx:id="microphoneOverlay" alignment="CENTER_RIGHT" spacing="8.0"
+                          StackPane.alignment="TOP_RIGHT" maxWidth="-Infinity" maxHeight="-Infinity">
+                        <StackPane.margin><Insets top="5.0" right="17.0" /></StackPane.margin>
+                        <Label fx:id="microphoneOverlayError" text="Mikrofon nicht verfügbar" visible="false"
+                               style="-fx-text-fill: #B71C1C; -fx-font-size: 15px; -fx-font-weight: bold;" />
+                        <Button fx:id="microphoneOverlayButton" onAction="#handleMicrophoneAction"
+                                contentDisplay="RIGHT" graphicTextGap="9.0" minHeight="36.0"
+                                style="-fx-padding: 5 10; -fx-background-radius: 13; -fx-background-color: #FFF3F3; -fx-cursor: hand; -fx-text-fill: #37474F; -fx-font-size: 16px; -fx-font-weight: bold;" />
+                    </HBox>
                 </StackPane>
             </Group>
         </StackPane>

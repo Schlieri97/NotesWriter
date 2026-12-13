@@ -34,9 +34,9 @@ Die Anzeige „Grifflage“ bezeichnet die interne Zuordnung, nicht die klingend
 Einen einzelnen Ton etwa 0,3 Sekunden halten: Das erkannte Griffbild wird auf
 der aktiven Seite eingefügt. Ein gehaltener Ton wird nur einmal übernommen;
 für denselben Ton erneut etwa 0,2 Sekunden pausieren. Stabile Tonwechsel können
-auch ohne Pause übernommen werden. **Mikrofon stoppen** beendet die Aufnahme.
-Während das Mikrofon aktiv ist, zeigt ein roter Hinweis oben mittig auf der Seite
-„Mikrofon ist an“. Dieser Hinweis ist nur im Editor sichtbar und wird nicht gedruckt.
+auch ohne Pause übernommen werden. Oben rechts auf dem Notenblatt schaltet ein Klick auf
+**Mikrofon starten** oder den roten Kreis die Aufnahme ein. Während der Aufnahme erscheint
+**Mikrofon stoppen** mit einem roten Quadrat. Die Steuerung erscheint nur im Editor.
 
 Es werden keine Referenz-Tondateien benötigt, keine Aufnahmen gespeichert und
 keine Audiodaten hochgeladen. Die Tonhöhe wird lokal aus dem Mikrofonsignal
@@ -227,6 +227,8 @@ Gespeichert werden außerdem die vier Seitentexte (`Kreis1`, `Marsch1`,
 `LEERBLOCK` geschrieben; die Größenangabe ist optional. Alte Dateien mit
 `LEERBLOCK|<Zahl>` bleiben lesbar. Beim Laden kann eine Datei überschrieben
 oder zu den vorhandenen Inhalten hinzugefügt werden.
+Bei einem Bogen mit angepasster Höhe folgt auf die Notenpositionen der Höhenversatz,
+zum Beispiel `Seite1;BOGEN|40,1;0,18|6`.
 
 ---
 
@@ -238,14 +240,14 @@ oder zu den vorhandenen Inhalten hinzugefügt werden.
 - „Tastenkürzel & Tonvarianten“ → Details bei Bedarf aufklappen
 - **„Linke Seite“ / „Rechte Seite“** → wählt die gewünschte Notenseite aus
 - **„Pausenstrich“** → fügt einen waagerechten Pausenstrich ein
-- **Bogen** → mindestens zwei Noten markieren, rechtsklicken und „Bogen über Auswahl“ wählen; ein vorhandener Bogen lässt sich per Rechtsklick löschen
+- **Bogen** → Noten mit **Strg+Klick** markieren, auch über mehrere Zeilen derselben Seite. Per Rechtsklick **Bogen über Auswahl** wählen. Einen Bogen anklicken und mit **+** oder **−** die Wölbung und den Abstand zu den Noten ändern.
 - **Pausenstrich frei platzieren** → Pausenstrich rechtsklicken, die freie Platzierung wählen und anschließend beliebig auf der Seite positionieren
 - **↶ Rückgängig / ↷ Wiederherstellen** → Bearbeitungsschritte zurücknehmen oder erneut ausführen; auch mit **Strg+Z** und **Strg+Umschalt+Z**
 - **„Leerer Notenblock“ / Enter** → fügt standardmäßig einen freien Block mit 41 Notenplätzen ein; der freie Block ist im Editor beschriftet, die Beschriftung erscheint nicht im Druck/PDF
 - **Leerblock anpassen** → direkt am Block mit **− / +** jeweils einen Notenplatz entfernen oder hinzufügen; per Rechtsklick stehen Schnellgrößen (1, 10, 20, 30, 41) und eine freie Eingabe bereit. Wenn die Größe nicht mehr in die aktuelle Zeile passt, beginnt der Block geschlossen in der nächsten Zeile. Ziehen an der linken oder rechten Kante bleibt für die Feinsteuerung möglich; in der Mitte ziehen verschiebt den Block und rastet am Notenraster ein
 - **Leeren Notenblock löschen** → Beschriftung anklicken und Backspace / Entf drücken; mehrere Leerblöcke lassen sich mit einem Auswahlrahmen markieren und gemeinsam löschen
 - **Freitext** → nach dem Einfügen per Rechtsklick die Schriftgröße wählen oder eine eigene Größe zwischen 8 und 72 pt eingeben
-- **Backspace / Entf** → löscht die letzte Eingabe der aktiven Seite; ein zuletzt eingefügter Leerblock wird als Ganzes entfernt
+- **Backspace / Entf** → löscht markierte Elemente. Bei einem direkt angeklickten Wiederholungszeichen am Griff bleibt die Note erhalten. Ohne Auswahl wird die letzte Eingabe der aktiven Seite gelöscht.
 - **„Drucken / PDF exportieren“** → wahlweise mit Cis/Des auffüllen oder Leerstellen beibehalten; für PDF einen PDF-Drucker auswählen
 
 ### Tastatur

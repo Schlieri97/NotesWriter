@@ -55,6 +55,7 @@ public class Controller {
     @FXML private Label microphoneStatus;
     @FXML private HBox microphoneOverlay;
     @FXML private Button microphoneOverlayButton;
+    @FXML private Label microphoneOverlayError;
     private MicrophoneInput microphone;
     private String lastMicrophoneDetection;
     private boolean reviewingThirdFlute;
@@ -71,6 +72,10 @@ public class Controller {
         microphoneInstrument.valueProperty().addListener((observable, previous, instrument) -> {
             microphoneOctave.getValueFactory().setValue(instrument == FluteInstrument.CES_FLUTE ? -1 : 0);
         });
+        microphoneOverlayButton.textProperty().bind(microphoneButton.textProperty());
+        microphoneOverlayButton.accessibleTextProperty().bind(microphoneOverlayButton.textProperty());
+        microphoneOverlayError.managedProperty().bind(microphoneOverlayError.visibleProperty());
+        setMicrophoneControls(false);
     }
 
     @FXML private void handleMicrophoneAction() {
@@ -92,6 +97,8 @@ public class Controller {
                     if (microphone != input) return;
                     stopMicrophone();
                     microphoneStatus.setText(message);
+                    microphoneOverlayError.setVisible(true);
+                    microphoneOverlayButton.getTooltip().setText(message);
                 }));
     }
 
@@ -135,19 +142,17 @@ public class Controller {
     }
 
     private void setMicrophoneControls(boolean running) {
-        microphoneButton.setText(running ? "Mikrofon stoppen" : "Mikrofon starten");
+        String action = running ? "Mikrofon stoppen" : "Mikrofon starten";
+        microphoneButton.setText(action);
         microphoneDevice.setDisable(running);
         microphoneInstrument.setDisable(running);
         microphoneThreshold.setDisable(running);
         concertPitch.setDisable(running);
         microphoneOctave.setDisable(running);
-        if (microphoneOverlay != null) {
-            microphoneOverlay.setVisible(running);
-            if (microphoneOverlayButton != null) {
-                microphoneOverlayButton.setAccessibleText(running
-                        ? "Mikrofon ist an" : "Mikrofon ist aus");
-            }
-        }
+        Color red = Color.web("#C62828");
+        microphoneOverlayButton.setGraphic(running ? new Rectangle(15, 15, red) : new Circle(8, red));
+        microphoneOverlayButton.setTooltip(new Tooltip(action));
+        microphoneOverlayError.setVisible(false);
     }
     @FXML
     public StackPane printArea;
@@ -199,6 +204,10 @@ public class Controller {
     private static final int GRID_ROW_STRIDE = 17;
     private static final int GRID_CAPACITY = GRID_COLUMNS * 7;
     private static final double NOTE_GAP = 5.5;
+    private static final int SLUR_HEIGHT_STEP = 3;
+    private static final int MIN_SLUR_HEIGHT_OFFSET = -8;
+    private static final int MAX_SLUR_HEIGHT_OFFSET = 36;
+    private static final double SLUR_CONTINUATION = 20;
     private static final String EMPTY_BLOCK = "LEERBLOCK";
     private static final String EMPTY_BLOCK_OWNER = "emptyBlockOwner";
     private static final String EMPTY_BLOCK_SIZE = "emptyBlockSize";
@@ -251,7 +260,7 @@ public class Controller {
     private Alert insertionAlert;
     private static final DataFormat BLOCK_CLIPBOARD = new DataFormat("application/x-noteswriter-block-v1");
     private record CopiedText(String value, double x, double y, int size) { }
-    private record CopiedBlock(List<String> tokens, List<List<Integer>> slurs, List<CopiedText> texts) { }
+    private record CopiedBlock(List<String> tokens, List<IndexedSlur> slurs, List<CopiedText> texts) { }
 
     private record DocumentSnapshot(String leftCircle, String leftMarch, String rightCircle,
                                     String rightMarch, int leftCircleSize, int leftMarchSize,
@@ -290,11 +299,13 @@ public class Controller {
         private final GridPane grid;
         private final Path path;
         private final List<NoteSlot> slots;
+        private int heightOffset;
 
-        private SlurAnnotation(GridPane grid, Path path, List<NoteSlot> slots) {
+        private SlurAnnotation(GridPane grid, Path path, List<NoteSlot> slots, int heightOffset) {
             this.grid = grid;
             this.path = path;
             this.slots = slots;
+            this.heightOffset = heightOffset;
         }
     }
 
@@ -325,6 +336,7 @@ public class Controller {
     private final Set<StackPane> selectedEmptyBlocks = new LinkedHashSet<>();
     private final Set<Text> selectedTextAnnotations = new LinkedHashSet<>();
     private Path selectedSlurPath;
+    private StackPane selectedAttachedRepeat;
     private final List<PauseMarker> selectedPauseMarkers = new ArrayList<>();
     private Rectangle selectionRectangle;
     private Point2D selectionStart;
@@ -676,10 +688,17 @@ public class Controller {
                   Dort stehen „Auswahl aufheben“ und „Ausgewählte Elemente löschen“ zur Verfügung.
 
                 Bögen einfügen
-                • Mindestens zwei Noten auf derselben Seite markieren.
+                • Mindestens zwei Noten auf derselben Seite markieren. Mit Strg+Klick kannst du einzelne
+                  Noten aus verschiedenen Zeilen auswählen. Auf dem Mac geht das auch mit ⌘+Klick.
                 • Mit der rechten Maustaste auf eine markierte Note klicken und „Bogen über Auswahl“ wählen.
-                • Ein Bogen kann nicht über Wiederholungszeichen oder über zwei verschiedene Seiten gelegt werden.
-                • Einen vorhandenen Bogen mit der rechten Maustaste anklicken und „Bogen löschen“ wählen.
+                • Am Zeilenende wird der Bogen in der nächsten Notenzeile fortgesetzt.
+                • Einen Bogen anklicken und mit + oder − seine Wölbung und den Abstand zu den Noten ändern.
+                  Das geht auch am Ziffernblock.
+                • Einen Bogen anklicken und mit Backspace oder Entf löschen. Im Rechtsklick-Menü geht das mit „Bogen löschen“.
+
+                Notenmikrofon
+                • Oben rechts auf dem Blatt startet der rote Kreis das Mikrofon. Zum Stoppen auf das Quadrat klicken.
+                • Mikrofon und Instrument lassen sich in der Seitenleiste einstellen.
 
                 Wiederholungszeichen und Pausenstrich
                 • „Wiederholungszeichen“ anklicken und eine Variante auswählen:
@@ -711,7 +730,8 @@ public class Controller {
 
                 Löschen
                 • Markierte Elemente lassen sich über das Rechtsklick-Menü löschen.
-                • Backspace und Entf löschen markierte Noten, Pausenstriche, Wiederholungszeichen oder Freitext.
+                • Backspace und Entf löschen markierte Noten, Bögen, Pausenstriche, Wiederholungszeichen oder Freitext.
+                • Ein Wiederholungszeichen am Griff direkt anklicken. Backspace und Entf entfernen dann das Zeichen.
                   Ohne Auswahl löschen sie die letzte Eingabe der aktiven Seite,
                   auch einen Pausenstrich an der aktuellen Position.
                   In Textfeldern löschen diese Tasten nur Text.
@@ -1108,9 +1128,11 @@ public class Controller {
     private void selectSlur(Path path) {
         clearNoteSelection();
         clearNonNoteSelection();
+        pageCanvas.requestFocus();
         selectedSlurPath = path;
         path.setStroke(Color.web("#C62828"));
         path.setEffect(new DropShadow(6, Color.web("#C62828", 0.9)));
+        keyboardStatus.setText("Bogen markiert. Wölbung und Notenabstand mit + oder − ändern.");
     }
 
     private void selectPauseMarker(PauseMarker marker) {
@@ -1127,12 +1149,14 @@ public class Controller {
             selectedSlurPath.setStroke(Color.BLACK);
             selectedSlurPath.setEffect(null);
         }
+        if (selectedAttachedRepeat != null) selectedAttachedRepeat.setEffect(null);
         for (PauseMarker marker : selectedPauseMarkers) {
             marker.line.setStroke(Color.BLACK);
             marker.line.setEffect(null);
         }
         selectedTextAnnotations.clear();
         selectedSlurPath = null;
+        selectedAttachedRepeat = null;
         selectedPauseMarkers.clear();
         selectedEmptyBlocks.clear();
         for (Node guide : emptyBlockOverlay.getChildren()) guide.setEffect(null);
@@ -1159,7 +1183,7 @@ public class Controller {
                 .sorted(Comparator.comparingInt(NoteSlot::row).thenComparingInt(NoteSlot::column))
                 .toList();
 
-        Path path = createSlurPath(grid, slots);
+        Path path = createSlurPath(grid, slots, 0);
         if (path.getElements().isEmpty()) {
             updateSlurSelectionLabel("Die Auswahl enthält keine passende Notengruppe.");
             return;
@@ -1167,89 +1191,25 @@ public class Controller {
 
         markDocumentDirty();
         annotationOverlay.getChildren().add(path);
-        slurAnnotations.add(new SlurAnnotation(grid, path, slots));
-        updateSlurSelectionLabel("Bogen eingefügt – erneut Noten markieren für den nächsten Bogen.");
+        slurAnnotations.add(new SlurAnnotation(grid, path, slots, 0));
+        updateSlurSelectionLabel("Bogen eingefügt. Anklicken und mit + oder − Wölbung und Abstand ändern.");
         clearNoteSelection();
     }
 
-    private Path createSlurPath(GridPane grid, List<NoteSlot> slots) {
+    private Path createSlurPath(GridPane grid, List<NoteSlot> slots, int heightOffset) {
         Path path = new Path();
+        Path hitPath = new Path();
+        redrawSlur(grid, slots, heightOffset, path, hitPath);
+        if (path.getElements().isEmpty()) return path;
         path.setFill(null);
         path.setStroke(Color.BLACK);
         path.setStrokeWidth(2.0);
-        path.setMouseTransparent(false);
-        path.setOnMouseClicked(event -> {
-            if (event.getButton() == MouseButton.PRIMARY) {
-                selectSlur(path);
-                event.consume();
-            } else if (event.getButton() == MouseButton.SECONDARY) {
-                showSlurContextMenu(path, event.getScreenX(), event.getScreenY());
-                event.consume();
-            }
-        });
-
-        // Beim Laden können die Noten gerade erst in das Grid eingefügt
-        // worden sein. Vor dem Auslesen der Bounds muss JavaFX das Grid daher
-        // einmal layouten, sonst bleibt der Bogen unsichtbar.
-        grid.applyCss();
-        grid.layout();
-
-        Map<Integer, List<NoteSlot>> byRow = new TreeMap<>();
-        for (NoteSlot slot : slots) {
-            byRow.computeIfAbsent(slot.row(), ignored -> new ArrayList<>()).add(slot);
-        }
-
-        for (List<NoteSlot> rowSlots : byRow.values()) {
-            rowSlots.sort(Comparator.comparingInt(NoteSlot::column));
-            Node first = findGridSlotNode(grid, rowSlots.get(0).column(), rowSlots.get(0).row());
-            Node last = findGridSlotNode(grid, rowSlots.get(rowSlots.size() - 1).column(), rowSlots.get(rowSlots.size() - 1).row());
-            if (first == null || last == null) {
-                continue;
-            }
-
-            Bounds firstBounds = first.getBoundsInParent();
-            Bounds lastBounds = last.getBoundsInParent();
-            double firstCenterX = firstBounds.getMinX() + firstBounds.getWidth() / 2.0;
-            double lastCenterX = lastBounds.getMinX() + lastBounds.getWidth() / 2.0;
-            if (rowSlots.size() == 1) {
-                // Bei einem Zeilenwechsel bleibt so auch der Anfang bzw.
-                // das Ende des Bogens auf der jeweils anderen Zeile sichtbar.
-                firstCenterX -= 7;
-                lastCenterX += 7;
-            }
-            Point2D start = grid.localToParent(
-                    firstCenterX,
-                    firstBounds.getMinY() - 4
-            );
-            Point2D end = grid.localToParent(
-                    lastCenterX,
-                    lastBounds.getMinY() - 4
-            );
-            double span = Math.max(18, end.getX() - start.getX());
-            double archHeight = Math.max(10, Math.min(22, span * 0.14));
-            double archY = Math.min(start.getY(), end.getY()) - archHeight;
-
-            path.getElements().add(new MoveTo(start.getX(), start.getY()));
-            path.getElements().add(new CubicCurveTo(
-                    start.getX() + span * 0.28, archY,
-                    end.getX() - span * 0.28, archY,
-                    end.getX(), end.getY()
-            ));
-        }
-        Path hitPath = new Path();
-        for (var element : path.getElements()) {
-            if (element instanceof MoveTo move) {
-                hitPath.getElements().add(new MoveTo(move.getX(), move.getY()));
-            } else if (element instanceof CubicCurveTo curve) {
-                hitPath.getElements().add(new CubicCurveTo(curve.getControlX1(), curve.getControlY1(),
-                        curve.getControlX2(), curve.getControlY2(), curve.getX(), curve.getY()));
-            }
-        }
+        path.setCursor(Cursor.HAND);
         hitPath.setFill(null);
         hitPath.setStroke(Color.TRANSPARENT);
         hitPath.setStrokeWidth(14.0);
         hitPath.setPickOnBounds(false);
-        hitPath.setOnMouseClicked(event -> {
+        EventHandler<MouseEvent> selectOrEdit = event -> {
             if (event.getButton() == MouseButton.PRIMARY) {
                 selectSlur(path);
                 event.consume();
@@ -1257,10 +1217,89 @@ public class Controller {
                 showSlurContextMenu(path, event.getScreenX(), event.getScreenY());
                 event.consume();
             }
-        });
+        };
+        path.setOnMouseClicked(selectOrEdit);
+        hitPath.setOnMouseClicked(selectOrEdit);
+        hitPath.setCursor(Cursor.HAND);
         slurHitTargets.put(path, hitPath);
         slurHitOverlay.getChildren().add(hitPath);
         return path;
+    }
+
+    private void redrawSlur(GridPane grid, List<NoteSlot> slots, int heightOffset, Path path, Path hitPath) {
+        grid.applyCss();
+        grid.layout();
+        path.getElements().clear();
+        hitPath.getElements().clear();
+
+        Map<NoteSlot, Node> notes = new LinkedHashMap<>();
+        for (SerializedGridToken entry : collectGridTokens(grid)) {
+            if (isNoteToken(entry.token())) {
+                notes.put(new NoteSlot(entry.column(), entry.row()), findGridSlotNode(grid, entry.column(), entry.row()));
+            }
+        }
+        List<NoteSlot> anchors = slots.stream().filter(notes::containsKey).distinct()
+                .sorted(Comparator.comparingInt(NoteSlot::row).thenComparingInt(NoteSlot::column)).toList();
+        if (anchors.size() < 2) return;
+        NoteSlot start = anchors.getFirst();
+        NoteSlot end = anchors.getLast();
+        Map<Integer, List<NoteSlot>> rows = new TreeMap<>();
+        for (NoteSlot note : notes.keySet()) {
+            if (note.row() >= start.row() && note.row() <= end.row()) {
+                rows.computeIfAbsent(note.row(), ignored -> new ArrayList<>()).add(note);
+            }
+        }
+        double leftEdge = grid == Gridpane1 ? 4 : PAGE_WIDTH / 2 + 4;
+        double rightEdge = grid == Gridpane1 ? PAGE_WIDTH / 2 - 4 : PAGE_WIDTH - 4;
+        double noteGap = Math.max(2, 4 + heightOffset / 2.0);
+        for (var row : rows.entrySet()) {
+            boolean incoming = row.getKey() != start.row();
+            boolean outgoing = row.getKey() != end.row();
+            Point2D first = slurAnchor(grid, notes.get(incoming ? row.getValue().getFirst() : start), noteGap);
+            Point2D last = slurAnchor(grid, notes.get(outgoing ? row.getValue().getLast() : end), noteGap);
+            double x1 = incoming ? Math.max(leftEdge, first.getX() - SLUR_CONTINUATION) : first.getX();
+            double x2 = outgoing ? Math.min(rightEdge, last.getX() + SLUR_CONTINUATION) : last.getX();
+            double span = Math.max(1, x2 - x1);
+            double height = Math.clamp(span * 0.14, 10, 22) + heightOffset;
+            double archY = Math.min(first.getY(), last.getY()) - height;
+            double y1 = incoming ? archY + height * 0.45 : first.getY();
+            double y2 = outgoing ? archY + height * 0.45 : last.getY();
+            double controlY1 = incoming && !outgoing ? y1 : archY;
+            double controlY2 = outgoing && !incoming ? y2 : archY;
+            for (Path destination : List.of(path, hitPath)) {
+                destination.getElements().addAll(new MoveTo(x1, y1),
+                        new CubicCurveTo(x1 + span * 0.28, controlY1, x2 - span * 0.28, controlY2, x2, y2));
+            }
+        }
+    }
+
+    private Point2D slurAnchor(GridPane grid, Node note, double noteGap) {
+        Bounds bounds = note.localToParent(note.getLayoutBounds());
+        return grid.localToParent(bounds.getMinX() + bounds.getWidth() / 2, bounds.getMinY() - noteGap);
+    }
+
+    private void restoreSlur(GridPane grid, List<NoteSlot> slots, int heightOffset) {
+        Path path = createSlurPath(grid, slots, heightOffset);
+        if (path.getElements().isEmpty()) return;
+        annotationOverlay.getChildren().add(path);
+        slurAnnotations.add(new SlurAnnotation(grid, path, slots, heightOffset));
+    }
+
+    private static int clampSlurHeight(int offset) {
+        return Math.clamp(offset, MIN_SLUR_HEIGHT_OFFSET, MAX_SLUR_HEIGHT_OFFSET);
+    }
+
+    private void resizeSlur(Path path, int delta) {
+        for (SlurAnnotation slur : slurAnnotations) {
+            if (slur.path != path) continue;
+            int height = clampSlurHeight(slur.heightOffset + delta);
+            if (height == slur.heightOffset) return;
+            markDocumentDirty();
+            slur.heightOffset = height;
+            redrawSlur(slur.grid, slur.slots, height, path, slurHitTargets.get(path));
+            keyboardStatus.setText("Wölbung und Notenabstand geändert. Mit + oder − weiter anpassen.");
+            return;
+        }
     }
 
     private void removeSlurVisuals(Path path) {
@@ -1276,9 +1315,19 @@ public class Controller {
 
         ContextMenu menu = new ContextMenu();
         registerContextMenuEscape(menu);
+        MenuItem higher = new MenuItem("Bogen höher (+)");
+        higher.setOnAction(event -> {
+            selectSlur(path);
+            resizeSlur(path, SLUR_HEIGHT_STEP);
+        });
+        MenuItem lower = new MenuItem("Bogen flacher (−)");
+        lower.setOnAction(event -> {
+            selectSlur(path);
+            resizeSlur(path, -SLUR_HEIGHT_STEP);
+        });
         MenuItem delete = new MenuItem("Bogen löschen");
         delete.setOnAction(event -> deleteSlur(path));
-        menu.getItems().add(delete);
+        menu.getItems().addAll(higher, lower, new SeparatorMenuItem(), delete);
         activeContextMenu = menu;
         menu.setOnHidden(event -> activeContextMenu = null);
         menu.show(annotationOverlay, screenX, screenY);
@@ -1298,6 +1347,8 @@ public class Controller {
     private void updateSlurSelectionLabel(String message) {
         if (slurSelectionLabel != null) {
             slurSelectionLabel.setText(message);
+        } else {
+            keyboardStatus.setText(message);
         }
     }
 
@@ -1374,6 +1425,7 @@ public class Controller {
         });
 
         pageCanvas.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            if (isDescendantOf(event.getTarget(), microphoneOverlay)) return;
             if (event.getButton() == MouseButton.PRIMARY && !isTextInputTarget(event.getTarget())) {
                 // Nach einer Beschriftung reicht ein Klick auf die Seite zum Weiterschreiben.
                 pageCanvas.requestFocus();
@@ -1398,7 +1450,7 @@ public class Controller {
                     if (node instanceof StackPane note && isSelectableContainer(note)
                             && !isRepeatMarker(note) && !EMPTY_BLOCK.equals(note.getUserData())
                             && noteFingeringContains(note, grid, event.getSceneX(), event.getSceneY())) {
-                        selectNote(note, grid);
+                        selectClickedNote(note, grid, event);
                         event.consume();
                         return;
                     }
@@ -1442,6 +1494,7 @@ public class Controller {
         }
         if (event.getButton() == MouseButton.PRIMARY
                 && !isElementSelectionTarget(event.getTarget())
+                && !isDescendantOf(event.getTarget(), microphoneOverlay)
                 && !isNoteInputButtonTarget(event.getTarget())) {
             clearAllSelection();
         }
@@ -1484,7 +1537,7 @@ public class Controller {
         if (code == KeyCode.ESCAPE && (!selectedNoteContainers.isEmpty()
                 || !selectedEmptyBlocks.isEmpty()
                 || !selectedPauseMarkers.isEmpty() || !selectedTextAnnotations.isEmpty()
-                || selectedSlurPath != null || activeContextMenu != null)) {
+                || selectedSlurPath != null || selectedAttachedRepeat != null || activeContextMenu != null)) {
             if (activeContextMenu != null) activeContextMenu.hide();
             clearAllSelection();
             event.consume();
@@ -1499,15 +1552,20 @@ public class Controller {
             }
             return;
         }
-        boolean enlargeBlock = code == KeyCode.ADD || code == KeyCode.PLUS
+        boolean increase = code == KeyCode.ADD || code == KeyCode.PLUS
                 || (code == KeyCode.EQUALS && event.isShiftDown());
-        boolean shrinkBlock = code == KeyCode.SUBTRACT || code == KeyCode.MINUS;
-        if (!event.isControlDown() && !event.isAltDown() && (enlargeBlock || shrinkBlock)) {
+        boolean decrease = code == KeyCode.SUBTRACT || code == KeyCode.MINUS;
+        if (!event.isControlDown() && !event.isAltDown() && (increase || decrease)) {
+            if (selectedSlurPath != null) {
+                event.consume();
+                resizeSlur(selectedSlurPath, increase ? SLUR_HEIGHT_STEP : -SLUR_HEIGHT_STEP);
+                return;
+            }
             StackPane owner = hoveredEmptyBlock != null ? hoveredEmptyBlock
                     : selectedEmptyBlocks.stream().findFirst().orElse(null);
             if (owner != null) {
                 event.consume();
-                resizeEmptyBlock(owner, emptyBlockSize(owner) + (enlargeBlock ? 1 : -1));
+                resizeEmptyBlock(owner, emptyBlockSize(owner) + (increase ? 1 : -1));
                 return;
             }
         }
@@ -1525,7 +1583,11 @@ public class Controller {
             return;
         }
         if (delete) {
-            if (!selectedTextAnnotations.isEmpty()) {
+            if (selectedSlurPath != null) {
+                deleteSlur(selectedSlurPath);
+            } else if (selectedAttachedRepeat != null) {
+                changeAttachedRepeat((StackPane) selectedAttachedRepeat.getParent(), null);
+            } else if (!selectedTextAnnotations.isEmpty()) {
                 removeSelectedTextAnnotations();
             } else if (!selectedNoteContainers.isEmpty() || !selectedPauseMarkers.isEmpty()
                     || !selectedEmptyBlocks.isEmpty()) {
@@ -1987,8 +2049,8 @@ public class Controller {
         if (movedNoteIndices.stream().anyMatch(index -> index < 0)) {
             return false;
         }
-        List<SlurMovePlan> sourceSlurs = captureSlurMovePlans(sourceGrid, sourceTokens);
-        List<SlurMovePlan> targetSlurs = sourceGrid == targetGrid
+        List<IndexedSlur> sourceSlurs = captureSlurMovePlans(sourceGrid, sourceTokens);
+        List<IndexedSlur> targetSlurs = sourceGrid == targetGrid
                 ? List.of() : captureSlurMovePlans(targetGrid, targetBase);
 
         List<Integer> sourceElementIdentities = elementIdentityOrder(sourceTokens);
@@ -2020,7 +2082,7 @@ public class Controller {
             targetElementIdentities.addAll(elementInsertionIndex, movedElementIds);
             sourceSlurs = sourceSlurs.stream()
                     .map(plan -> plan.withoutMovedNotes(movedNoteIdentities.keySet()))
-                    .filter(plan -> plan.oldNoteIndices().size() >= 2)
+                    .filter(plan -> plan.indices().size() >= 2)
                     .toList();
             targetNoteIdentities = noteIdentityOrder(targetBase.size(), targetBase);
             targetNoteIdentities.addAll(noteInsertionIndex, movedNoteIds);
@@ -2111,43 +2173,36 @@ public class Controller {
         return identities;
     }
 
-    private List<SlurMovePlan> captureSlurMovePlans(GridPane grid,
+    private List<IndexedSlur> captureSlurMovePlans(GridPane grid,
                                                      List<SerializedGridToken> tokens) {
         List<SerializedGridToken> notes = tokens.stream()
                 .filter(token -> !token.pause() && isNoteToken(token.token()))
                 .toList();
         return slurAnnotations.stream()
                 .filter(annotation -> annotation.grid == grid)
-                .map(annotation -> new SlurMovePlan(annotation.slots.stream()
+                .map(annotation -> new IndexedSlur(annotation.slots.stream()
                         .map(slot -> noteIndexForSlot(notes, slot.column(), slot.row()))
                         .filter(index -> index >= 0)
                         .distinct()
-                        .toList()))
-                .filter(plan -> plan.oldNoteIndices().size() >= 2)
+                        .toList(), annotation.heightOffset))
+                .filter(plan -> plan.indices().size() >= 2)
                 .toList();
     }
 
-    private void restoreMovedSlurs(GridPane grid, List<SlurMovePlan> plans,
+    private void restoreMovedSlurs(GridPane grid, List<IndexedSlur> plans,
                                    List<Integer> identityOrder) {
         List<SerializedGridToken> notes = collectGridTokens(grid).stream()
                 .filter(token -> !token.pause() && isNoteToken(token.token()))
                 .toList();
-        for (SlurMovePlan plan : plans) {
-            List<NoteSlot> slots = plan.oldNoteIndices().stream()
+        for (IndexedSlur plan : plans) {
+            List<NoteSlot> slots = plan.indices().stream()
                     .map(identityOrder::indexOf)
                     .filter(index -> index >= 0 && index < notes.size())
                     .map(index -> notes.get(index))
                     .map(token -> new NoteSlot(token.column(), token.row()))
                     .distinct()
                     .toList();
-            if (slots.size() < 2) {
-                continue;
-            }
-            Path path = createSlurPath(grid, slots);
-            if (!path.getElements().isEmpty()) {
-                annotationOverlay.getChildren().add(path);
-                slurAnnotations.add(new SlurAnnotation(grid, path, slots));
-            }
+            if (slots.size() >= 2) restoreSlur(grid, slots, plan.heightOffset());
         }
     }
 
@@ -2203,36 +2258,11 @@ public class Controller {
 
     private void rebuildGridKeepingSlurs(GridPane grid, List<SerializedGridToken> previous,
                                          List<SerializedGridToken> replacement, int noteInsertionIndex) {
-        // Die ausgewählten Noten eines Bogens werden über ihre Reihenfolge
-        // auf die neuen Rasterpositionen abgebildet.
-        List<SerializedGridToken> oldNotes = previous.stream()
-                .filter(token -> isNoteToken(token.token())).toList();
-        List<List<Integer>> slurIndices = slurAnnotations.stream()
-                .filter(annotation -> annotation.grid == grid)
-                .map(annotation -> annotation.slots.stream()
-                        .map(slot -> {
-                            for (int i = 0; i < oldNotes.size(); i++) {
-                                SerializedGridToken token = oldNotes.get(i);
-                                if (token.column() == slot.column() && token.row() == slot.row()) return i;
-                            }
-                            return -1;
-                        })
-                        .filter(index -> index >= 0).toList())
-                .filter(indices -> !indices.isEmpty()).toList();
+        List<IndexedSlur> slurs = captureSlurMovePlans(grid, previous);
+        List<Integer> noteIds = noteIdentityOrder(previous.size(), previous);
+        if (noteInsertionIndex >= 0) noteIds.add(noteInsertionIndex, MOVED_ELEMENT_ID);
         rebuildGridCompact(grid, replacement);
-        List<SerializedGridToken> newNotes = collectGridTokens(grid).stream()
-                .filter(token -> isNoteToken(token.token())).toList();
-        for (List<Integer> indices : slurIndices) {
-            List<NoteSlot> slots = indices.stream()
-                    .map(index -> newNotes.get(noteInsertionIndex >= 0 && index >= noteInsertionIndex
-                            ? index + 1 : index))
-                    .map(token -> new NoteSlot(token.column(), token.row())).toList();
-            Path path = createSlurPath(grid, slots);
-            if (!path.getElements().isEmpty()) {
-                annotationOverlay.getChildren().add(path);
-                slurAnnotations.add(new SlurAnnotation(grid, path, slots));
-            }
-        }
+        restoreMovedSlurs(grid, slurs, noteIds);
     }
 
     private int insertionIndexAt(GridPane grid, List<SerializedGridToken> tokens,
@@ -2721,6 +2751,9 @@ public class Controller {
         markDocumentDirty();
         StackPane container = createRepeatMarker(art);
         container.setUserData("WIEDERHOLUNG|" + art.name());
+        List<Node> strokes = new ArrayList<>();
+        collectRepeatLines(container, strokes);
+        for (Node stroke : strokes) addRepeatHitArea((Line) stroke);
         installNoteSelectionHandler(container, container, activeGridPane);
 
         activeGridPane.add(container, columnOffset, rowOffset);
@@ -2750,8 +2783,8 @@ public class Controller {
         marker.setAlignment(Pos.TOP_CENTER);
         marker.setCursor(Cursor.HAND);
         // Transparent space around the marker must not cover the note below;
-        // Only the bars and cap receive clicks; the decorative fingering must
-        // never select or start dragging the repeat marker.
+        // Only the strokes and their hit areas receive clicks. Decorative
+        // fingerings must never select or start dragging the repeat marker.
         marker.setPickOnBounds(false);
 
         marker.getChildren().add(createCisDesFingering());
@@ -2774,6 +2807,20 @@ public class Controller {
             if (art != Wiederholungsart.ANFANG) addRepeatCap(marker, false);
         }
         return marker;
+    }
+
+    private void addRepeatHitArea(Line stroke) {
+        Rectangle hit = new Rectangle();
+        hit.setManaged(false);
+        hit.setFill(Color.TRANSPARENT);
+        var bounds = stroke.boundsInParentProperty();
+        hit.widthProperty().bind(Bindings.createDoubleBinding(() -> Math.max(10, bounds.get().getWidth()), bounds));
+        hit.heightProperty().bind(Bindings.createDoubleBinding(() -> Math.max(10, bounds.get().getHeight()), bounds));
+        hit.xProperty().bind(Bindings.createDoubleBinding(() ->
+                bounds.get().getMinX() + (bounds.get().getWidth() - hit.getWidth()) / 2, bounds, hit.widthProperty()));
+        hit.yProperty().bind(Bindings.createDoubleBinding(() ->
+                bounds.get().getMinY() + (bounds.get().getHeight() - hit.getHeight()) / 2, bounds, hit.heightProperty()));
+        ((Pane) stroke.getParent()).getChildren().add(hit);
     }
 
     private Pane createCisDesFingering() {
@@ -3283,7 +3330,7 @@ public class Controller {
             }
         }
         if (index < 0 || emptyBlockSize(previous.get(index).token()) == newSize) return;
-        List<SlurMovePlan> slurs = captureSlurMovePlans(grid, previous);
+        List<IndexedSlur> slurs = captureSlurMovePlans(grid, previous);
         List<SerializedGridToken> replacement = new ArrayList<>(previous);
         replacement.set(index, new SerializedGridToken(emptyBlockToken(newSize), column, row, false));
         if (!canFitGridTokens(replacement)) {
@@ -3408,6 +3455,17 @@ public class Controller {
         selectedNoteGrid = grid;
     }
 
+    private void selectClickedNote(StackPane note, GridPane grid, MouseEvent event) {
+        if (!event.isControlDown() && !event.isShortcutDown()) {
+            selectNote(note, grid);
+            return;
+        }
+        List<StackPane> notes = new ArrayList<>(selectedNoteContainers);
+        if (!notes.remove(note)) notes.add(note);
+        setSelectedNotes(notes);
+        selectedNoteGrid = notes.isEmpty() ? null : findNoteGrid(notes.getFirst());
+    }
+
     private void setSelectedNotes(Collection<StackPane> notes) {
         clearNoteSelection();
         clearNonNoteSelection();
@@ -3483,7 +3541,7 @@ public class Controller {
         node.setOnMouseClicked(event -> {
             if (isRepeatMarker(noteContainer) && event.getTarget() instanceof Ellipse) return;
             if (event.getButton() == MouseButton.PRIMARY) {
-                selectNote(noteContainer, grid);
+                selectClickedNote(noteContainer, grid, event);
                 event.consume();
             } else if (event.getButton() == MouseButton.SECONDARY) {
                 if (!selectedNoteContainers.contains(noteContainer)) {
@@ -3506,7 +3564,7 @@ public class Controller {
 
     private void copySelectedBlock() {
         List<String> tokens = new ArrayList<>();
-        List<List<Integer>> slurs = new ArrayList<>();
+        List<IndexedSlur> slurs = new ArrayList<>();
         List<CopiedText> texts = new ArrayList<>();
         for (GridPane grid : List.of(Gridpane1, Gridpane2)) {
             Map<NoteSlot, Integer> indices = new HashMap<>();
@@ -3523,7 +3581,7 @@ public class Controller {
             }
             for (SlurAnnotation slur : slurAnnotations) {
                 if (slur.grid == grid && slur.slots.stream().allMatch(indices::containsKey)) {
-                    slurs.add(slur.slots.stream().map(indices::get).toList());
+                    slurs.add(new IndexedSlur(slur.slots.stream().map(indices::get).toList(), slur.heightOffset));
                 }
             }
             for (PageTextAnnotation annotation : textAnnotations) {
@@ -3543,8 +3601,11 @@ public class Controller {
         if (tokens.isEmpty() && texts.isEmpty()) return;
         StringBuilder data = new StringBuilder();
         tokens.forEach(token -> data.append("TOKEN|").append(token).append('\n'));
-        slurs.forEach(slur -> data.append("SLUR|").append(slur.stream().map(String::valueOf)
-                .collect(java.util.stream.Collectors.joining(","))).append('\n'));
+        for (IndexedSlur slur : slurs) {
+            data.append("SLUR|").append(slur.indices().stream().map(String::valueOf)
+                    .collect(java.util.stream.Collectors.joining(","))).append('\n');
+            if (slur.heightOffset() != 0) data.append("SLUR_HEIGHT|").append(slur.heightOffset()).append('\n');
+        }
         texts.forEach(text -> data.append("TEXT|").append(encodeText(text.value())).append('|')
                 .append(text.x()).append('|').append(text.y()).append('|').append(text.size()).append('\n'));
         ClipboardContent content = new ClipboardContent();
@@ -3565,13 +3626,17 @@ public class Controller {
         };
         if (data == null) return null;
         List<String> tokens = new ArrayList<>();
-        List<List<Integer>> slurs = new ArrayList<>();
+        List<IndexedSlur> slurs = new ArrayList<>();
         List<CopiedText> texts = new ArrayList<>();
         try {
             for (String line : data.lines().toList()) {
                 if (line.startsWith("TOKEN|")) tokens.add(line.substring(6));
-                else if (line.startsWith("SLUR|")) slurs.add(Arrays.stream(line.substring(5).split(","))
-                        .map(Integer::parseInt).toList());
+                else if (line.startsWith("SLUR|")) slurs.add(new IndexedSlur(Arrays.stream(line.substring(5).split(","))
+                        .map(Integer::parseInt).toList(), 0));
+                else if (line.startsWith("SLUR_HEIGHT|") && !slurs.isEmpty()) {
+                    int height = clampSlurHeight(Integer.parseInt(line.substring("SLUR_HEIGHT|".length())));
+                    slurs.set(slurs.size() - 1, new IndexedSlur(slurs.getLast().indices(), height));
+                }
                 else if (line.startsWith("TEXT|")) {
                     String[] parts = line.split("\\|", 5);
                     texts.add(new CopiedText(decodeText(parts[1]), Double.parseDouble(parts[2]),
@@ -3612,11 +3677,9 @@ public class Controller {
                 }
                 appendSerializedToken(token);
             }
-            for (List<Integer> slur : block.slurs()) {
-                if (slur.stream().allMatch(pastedSlots::containsKey)) {
-                    restoreSpecialToken("BOGEN|" + slur.stream().map(pastedSlots::get)
-                            .map(slot -> slot.column() + "," + slot.row())
-                            .collect(java.util.stream.Collectors.joining(";")));
+            for (IndexedSlur slur : block.slurs()) {
+                if (slur.indices().stream().allMatch(pastedSlots::containsKey)) {
+                    restoreSlur(activeGridPane, slur.indices().stream().map(pastedSlots::get).toList(), slur.heightOffset());
                 }
             }
             for (CopiedText text : block.texts()) {
@@ -3731,7 +3794,7 @@ public class Controller {
                 }
             }
             List<SerializedGridToken> previousTokens = collectGridTokens(grid);
-            List<SlurMovePlan> slurs = captureSlurMovePlans(grid, previousTokens);
+            List<IndexedSlur> slurs = captureSlurMovePlans(grid, previousTokens);
             List<SerializedGridToken> remainingTokens = previousTokens.stream()
                     .filter(token -> token.pause()
                             || (!isSelectableToken(token.token()) && !EMPTY_BLOCK.equals(token.token())) ||
@@ -4323,8 +4386,8 @@ public class Controller {
         FluteInsertion insertion = planFluteInsertion(edited, target, result.insertionPoint());
         if (insertion == null) return;
 
-        List<SlurMovePlan> targetSlurs = captureSlurMovePlans(Gridpane2, target);
-        List<SlurMovePlan> sourceSlurs = captureSlurMovePlans(Gridpane1, source);
+        List<IndexedSlur> targetSlurs = captureSlurMovePlans(Gridpane2, target);
+        List<IndexedSlur> sourceSlurs = captureSlurMovePlans(Gridpane1, source);
         List<Integer> noteIds = noteIdentityOrder(target.size(), target);
         int noteIndex = noteIdentityOrder(index, target).size();
         List<Integer> incomingIds = noteIdentityOrder(source.size(), source).stream().map(i -> -1 - i).toList();
@@ -4598,12 +4661,19 @@ public class Controller {
         // Keep the decorative holes as layout anchors for the repeat lines.
         holes.setOpacity(0);
         marker.setManaged(false);
-        marker.setMouseTransparent(true);
         marker.resize(NOTE_SLOT_WIDTH, 87);
         marker.layoutXProperty().bind(note.widthProperty().subtract(NOTE_SLOT_WIDTH).divide(2));
         marker.setViewOrder(-1);
         note.getChildren().add(marker);
         marker.getProperties().put("attachedRepeat", true);
+        marker.setOnMouseClicked(event -> {
+            if (event.getButton() != MouseButton.PRIMARY) return;
+            clearAllSelection();
+            selectedAttachedRepeat = marker;
+            marker.setEffect(new DropShadow(6, Color.web("#C62828")));
+            keyboardStatus.setText("Wiederholungszeichen markiert. Mit Backspace oder Entf entfernen.");
+            event.consume();
+        });
     }
 
     private void changeAttachedRepeat(StackPane note, Wiederholungsart repeat) {
@@ -4612,6 +4682,7 @@ public class Controller {
         String token = parts[0] + "|" + parts[1] + (repeat == null ? "" : "|" + repeat.name());
         if (token.equals(oldToken)) return;
         markDocumentDirty();
+        if (selectedAttachedRepeat != null && selectedAttachedRepeat.getParent() == note) clearNonNoteSelection();
         note.setUserData(token);
         note.getChildren().removeIf(child -> Boolean.TRUE.equals(child.getProperties().get("attachedRepeat")));
         if (repeat != null) drawAttachedRepeat(note, repeat);
@@ -4920,21 +4991,39 @@ public class Controller {
 
     private static final int MOVED_ELEMENT_ID = -1;
 
-    private record SlurMovePlan(List<Integer> oldNoteIndices) {
-        private SlurMovePlan withMovedNotes(Map<Integer, Integer> movedNoteIdentities) {
-            return new SlurMovePlan(oldNoteIndices.stream()
+    private record IndexedSlur(List<Integer> indices, int heightOffset) {
+        private IndexedSlur withMovedNotes(Map<Integer, Integer> movedNoteIdentities) {
+            return new IndexedSlur(indices.stream()
                     .map(index -> movedNoteIdentities.getOrDefault(index, index))
-                    .toList());
+                    .toList(), heightOffset);
         }
 
-        private SlurMovePlan withoutMovedNotes(Set<Integer> movedNoteIndices) {
-            return new SlurMovePlan(oldNoteIndices.stream()
+        private IndexedSlur withoutMovedNotes(Set<Integer> movedNoteIndices) {
+            return new IndexedSlur(indices.stream()
                     .filter(index -> !movedNoteIndices.contains(index))
-                    .toList());
+                    .toList(), heightOffset);
         }
     }
 
     private record PendingSlur(String page, String token) {
+    }
+
+    private record PositionedSlur(List<NoteSlot> slots, int heightOffset) { }
+
+    private static PositionedSlur parsePositionedSlur(String token) {
+        String[] parts = token.split("\\|", 3);
+        List<NoteSlot> slots = new ArrayList<>();
+        try {
+            for (String part : parts[1].split(";")) {
+                String[] coordinates = part.split(",", 2);
+                if (coordinates.length != 2) return null;
+                slots.add(new NoteSlot(Integer.parseInt(coordinates[0]), Integer.parseInt(coordinates[1])));
+            }
+            int height = parts.length == 3 ? clampSlurHeight(Integer.parseInt(parts[2])) : 0;
+            return new PositionedSlur(slots, height);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private void writePageHeadings(BufferedWriter writer) throws IOException {
@@ -4978,6 +5067,7 @@ public class Controller {
                         .map(slot -> slot.column() + "," + slot.row())
                         .collect(java.util.stream.Collectors.joining(";"));
                 writer.write(page + ";BOGEN|" + slots);
+                if (annotation.heightOffset != 0) writer.write("|" + annotation.heightOffset);
                 writer.newLine();
             }
         }
@@ -5106,31 +5196,9 @@ public class Controller {
             }
         }
         if (token.startsWith("BOGEN|")) {
-            if (activeGridPane == null) {
-                return false;
-            }
-            List<NoteSlot> slots = new ArrayList<>();
-            for (String part : token.substring("BOGEN|".length()).split(";")) {
-                String[] coordinates = part.split(",", 2);
-                if (coordinates.length != 2) {
-                    return false;
-                }
-                try {
-                    slots.add(new NoteSlot(
-                            Integer.parseInt(coordinates[0]),
-                            Integer.parseInt(coordinates[1])
-                    ));
-                } catch (NumberFormatException ignored) {
-                    return false;
-                }
-            }
-            activeGridPane.applyCss();
-            activeGridPane.layout();
-            Path path = createSlurPath(activeGridPane, slots);
-            if (!path.getElements().isEmpty()) {
-                annotationOverlay.getChildren().add(path);
-                slurAnnotations.add(new SlurAnnotation(activeGridPane, path, slots));
-            }
+            PositionedSlur slur = parsePositionedSlur(token);
+            if (activeGridPane == null || slur == null) return false;
+            restoreSlur(activeGridPane, slur.slots(), slur.heightOffset());
             return true;
         }
         if (token.startsWith("WIEDERHOLUNG|")) {
@@ -5453,12 +5521,11 @@ public class Controller {
                 selectPageForSerializedToken(pending.page());
                 if (!append) restoreSpecialToken(pending.token());
                 else {
+                    PositionedSlur slur = parsePositionedSlur(pending.token());
+                    if (slur == null) continue;
                     Map<NoteSlot, NoteSlot> mapping = slotMaps.getOrDefault(pending.page(), Map.of());
-                    List<NoteSlot> slots = Arrays.stream(pending.token().substring(6).split(";"))
-                            .map(part -> part.split(",")).map(xy -> new NoteSlot(Integer.parseInt(xy[0]), Integer.parseInt(xy[1])))
-                            .map(mapping::get).filter(Objects::nonNull).toList();
-                    if (!slots.isEmpty()) restoreSpecialToken("BOGEN|" + slots.stream()
-                            .map(slot -> slot.column() + "," + slot.row()).collect(java.util.stream.Collectors.joining(";")));
+                    List<NoteSlot> slots = slur.slots().stream().map(mapping::get).filter(Objects::nonNull).toList();
+                    if (slots.size() >= 2) restoreSlur(activeGridPane, slots, slur.heightOffset());
                 }
             }
             selectPageForSerializedToken(activePage);
