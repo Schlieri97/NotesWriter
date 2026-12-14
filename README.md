@@ -15,7 +15,6 @@ https://github.com/user-attachments/assets/9d980379-5ff9-4c12-b3c6-ab471a30ced9
 
 **Mikrofon starten** steht oben im Bereich **Notenmikrofon**. Gerät und Instrument
 lassen sich darunter in den **Mikrofoneinstellungen** wählen.
-Start, Stopp und Status bleiben auch bei eingeklappten Einstellungen sichtbar.
 Voreingestellt ist **Ces-Querflöte (Halbton tiefer)**: Zur gehörten Tonhöhe wird
 ein Halbton addiert, um den notierten Ton zu erhalten. Zusätzlich stehen C-Querflöte,
 C-Piccolo und die höher klingende Ces-Sopranflöte zur Auswahl. Letztere wird
@@ -34,9 +33,9 @@ Die Anzeige „Grifflage“ bezeichnet die interne Zuordnung, nicht die klingend
 Einen einzelnen Ton etwa 0,3 Sekunden halten: Das erkannte Griffbild wird auf
 der aktiven Seite eingefügt. Ein gehaltener Ton wird nur einmal übernommen;
 für denselben Ton erneut etwa 0,2 Sekunden pausieren. Stabile Tonwechsel können
-auch ohne Pause übernommen werden. Oben rechts auf dem Notenblatt schaltet ein Klick auf
-**Mikrofon starten** oder den roten Kreis die Aufnahme ein. Während der Aufnahme erscheint
-**Mikrofon stoppen** mit einem roten Quadrat. Die Steuerung erscheint nur im Editor.
+auch ohne Pause übernommen werden. Während der Aufnahme erscheint oben rechts im Editor
+**Mikrofon stoppen** mit einem roten Quadrat. Nach dem Stoppen erscheint der Bereich
+**Notenmikrofon** wieder in der Seitenleiste.
 
 Es werden keine Referenz-Tondateien benötigt, keine Aufnahmen gespeichert und
 keine Audiodaten hochgeladen. Die Tonhöhe wird lokal aus dem Mikrofonsignal
@@ -51,7 +50,7 @@ Windows-Datenschutzeinstellungen den Mikrofonzugriff für Desktop-Apps erlauben
 und das gewählte Eingabegerät prüfen.
 
 Nach Instrument- und Grifflagenkorrektur gilt intern: Die gemessenen
-Ces-Referenzen für F_Oktav, Fis/Ges_Oktav, G_Oktav, F, Fis/Ges, F1 und G1 liegen bei
+Ces-Referenzen für F_Oktav, Fis/Ges_Oktav, G_Oktav, F, Fis/Ges, F hoch und G1 liegen bei
 ca. 670, 718, 736, 1350, 1400, 2888 und 2972 Hz. Die Grenze zwischen
 Fis/Ges_Oktav und G_Oktav liegt bei 727 Hz. Die übrigen Noten verwenden
 weiterhin die MIDI-Zuordnung.
@@ -260,7 +259,7 @@ Ein gehaltener Ton wird nicht wiederholt eingefügt. Die Tasten stehen auch in d
 | S, R, T, Z, B | Cis/Des, Dis/Es, Fis/Ges, Gis/As, Ais/B |
 | V oder W | Alternativer F-Griff (F_1) |
 | 1, 2, 3, 4, 5 | C1, Cis/Des1, D1, Dis/Es1, E1 |
-| 6, 7, 8, 9, 0 | F1, Fis/Ges1, G1, Gis/As1, A1 |
+| 6, 7, 8, 9, 0 | F hoch, Fis/Ges1, G1, Gis/As1, A1 |
 
 | Kombination mit Tontaste | Variante |
 | --- | --- |

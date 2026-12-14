@@ -6,6 +6,7 @@ import java.util.Map;
 
 public class Model {
     static final String CUSTOM_GRIP_PREFIX = "GRIFF_";
+    static final String HIGH_F = "F_HOCH";
     private final Map<String, boolean[]> griffTabellen;
 
     public Model() {
@@ -14,15 +15,15 @@ public class Model {
         griffTabellen.put("D_Oktav", new boolean[] {true, true, true, true, true, true, true});
         griffTabellen.put("Dis_Es_Oktav", new boolean[] {true, true, true, true, true, true, false});
         griffTabellen.put("E_Oktav", new boolean[] {true, true, true, true, true, false, false});
-        griffTabellen.put("F_Oktav", new boolean[] {true, true, true, true, false, false, false});
+        griffTabellen.put("F_Oktav", new boolean[] {true, true, true, true, false, true, true});
         griffTabellen.put("F_1_Oktav", new boolean[] {true, true, true, true, false, true, false});
-        griffTabellen.put("Fis_Ges_Oktav", new boolean[] {true, true, true, false, true, true, false});
+        griffTabellen.put("Fis_Ges_Oktav", new boolean[] {true, true, true, false, true, true, true});
         griffTabellen.put("G_Oktav", new boolean[] {true, true, true, false, false, false, false});
         griffTabellen.put("Gis_As_Oktav", new boolean[] {true, true, false, true, false, false, false});
         griffTabellen.put("A_Oktav", new boolean[] {true, true, false, false, false, false, false});
-        griffTabellen.put("Ais_B_Oktav", new boolean[] {true, true, false, true, true, true, false});
+        griffTabellen.put("Ais_B_Oktav", new boolean[] {true, false, true, true, true, true, false});
         griffTabellen.put("H_Oktav", new boolean[] {true, false, false, false, false, false, false});
-        griffTabellen.put("C1_Oktav", new boolean[] {false, true, false, true, true, true, false});
+        griffTabellen.put("C1_Oktav", new boolean[] {false, true, true, false, false, false, false});
         griffTabellen.put("Cis_Des1_Oktav", new boolean[] {false, true, true, true, false, false, false});
         griffTabellen.put("D1_Oktav", new boolean[] {false, true, true, false, false, false, false});
 
@@ -44,7 +45,7 @@ public class Model {
         griffTabellen.put("Dis_Es1", new boolean[] {false, true, true, false, true, true, false});
         griffTabellen.put("E1", new boolean[] {true, true, false, false, true, true, false});
         griffTabellen.put("Fis_Ges1", new boolean[] {true, false, false, true, false, false, true});
-        griffTabellen.put("F1", new boolean[] {true, false, false, true, false, false, true});
+        griffTabellen.put(HIGH_F, new boolean[] {true, true, false, true, false, false, false});
         griffTabellen.put("G1", new boolean[] {true, false, true, false, false, false, true});
         griffTabellen.put("Gis_As1", new boolean[] {false, false, true, false, false, true, false});
         griffTabellen.put("A1", new boolean[] {false, true, true, true, true, false, true});
@@ -59,7 +60,11 @@ public class Model {
             }
             return holes;
         }
-        return griffTabellen.getOrDefault(note, new boolean[7]);
+        return griffTabellen.getOrDefault(canonicalPitch(note), new boolean[7]);
+    }
+
+    static String canonicalPitch(String note) {
+        return "F1".equals(note) ? "Fis_Ges1" : note;
     }
 
     static boolean isCustomGrip(String base) {
@@ -67,7 +72,11 @@ public class Model {
     }
 
     String scannedNote(boolean[] holes, boolean octave, NoteModifier articulation) {
+        if (!octave && articulation == NoteModifier.FESTE && Arrays.equals(griffTabellen.get(HIGH_F), holes)) {
+            return HIGH_F + "|" + NoteModifier.NORMAL;
+        }
         var matches = griffTabellen.entrySet().stream()
+                .filter(entry -> !entry.getKey().equals(HIGH_F))
                 .filter(entry -> entry.getKey().endsWith("_Oktav") == octave)
                 .filter(entry -> Arrays.equals(entry.getValue(), holes))
                 .map(Map.Entry::getKey).toList();

@@ -18,6 +18,8 @@
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Slider?>
 <?import javafx.scene.control.Spinner?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TitledPane?>
 <?import javafx.scene.shape.Rectangle?>
 <?import javafx.geometry.Insets?>
@@ -81,17 +83,14 @@
                                    fill="TRANSPARENT" stroke="#1976D2" strokeWidth="3.0"
                                    mouseTransparent="true" managed="false" visible="false" />
                     </Pane>
-                    <HBox fx:id="microphoneOverlay" alignment="CENTER_RIGHT" spacing="8.0"
-                          StackPane.alignment="TOP_RIGHT" maxWidth="-Infinity" maxHeight="-Infinity">
-                        <StackPane.margin><Insets top="5.0" right="17.0" /></StackPane.margin>
-                        <Label fx:id="microphoneOverlayError" text="Mikrofon nicht verfügbar" visible="false"
-                               style="-fx-text-fill: #B71C1C; -fx-font-size: 15px; -fx-font-weight: bold;" />
-                        <Button fx:id="microphoneOverlayButton" onAction="#handleMicrophoneAction"
-                                contentDisplay="LEFT" graphicTextGap="8.0"
-                                styleClass="editor-button,record-control,sheet-record-control" />
-                    </HBox>
                 </StackPane>
             </Group>
+            <Button fx:id="microphoneOverlayButton" text="Mikrofon stoppen" accessibleText="Mikrofon stoppen"
+                    visible="false" onAction="#handleMicrophoneAction"
+                    StackPane.alignment="TOP_RIGHT" maxWidth="-Infinity" maxHeight="-Infinity" graphicTextGap="8.0"
+                    styleClass="editor-button,record-control,sheet-record-control">
+                <StackPane.margin><Insets top="10.0" right="14.0" /></StackPane.margin>
+            </Button>
         </StackPane>
 
         <!-- Rechter Bereich: übersichtliche Bedienleiste -->
@@ -152,7 +151,11 @@
                     </VBox>
 
                     <VBox spacing="7.0">
-                        <Label text="Noten einfügen" styleClass="section-title" />
+                        <HBox alignment="CENTER_LEFT" spacing="8.0">
+                            <Label text="Noten einfügen" styleClass="section-title" maxWidth="Infinity" HBox.hgrow="ALWAYS" />
+                            <Button fx:id="fingeringTableButton" text="Grifftabelle" onAction="#handleFingeringTableAction"
+                                    styleClass="editor-button" />
+                        </HBox>
                         <TitledPane text="Tastenkürzel &amp; Tonvarianten" expanded="false" animated="false">
                             <content>
                                 <VBox spacing="4.0">
@@ -173,30 +176,45 @@
                         </TitledPane>
                         <Label fx:id="keyboardStatus" text="Klicken oder ziehen · Rechtsklick für Varianten"
                                wrapText="true" styleClass="editor-status" />
-                        <FlowPane fx:id="notePalette" hgap="4.0" vgap="5.0" prefWrapLength="310.0">
-                            <Button fx:id="Cis_Des" text="Cis_Des" />
-                            <Button fx:id="D" text="D" />
-                            <Button fx:id="Dis_Es" text="Dis_Es" />
-                            <Button fx:id="E" text="E" />
-                            <Button fx:id="F" text="F" />
-                            <Button fx:id="F_1" text="F_1" mnemonicParsing="false" />
-                            <Button fx:id="Fis_Ges" text="Fis_Ges" />
-                            <Button fx:id="G" text="G" />
-                            <Button fx:id="Gis_As" text="Gis_As" />
-                            <Button fx:id="A" text="A" />
-                            <Button fx:id="Ais_B" text="Ais_B" />
-                            <Button fx:id="H" text="H" />
-                            <Button fx:id="C1" text="C1" />
-                            <Button fx:id="Cis_Des1" text="Cis_Des1" />
-                            <Button fx:id="D1" text="D1" />
-                            <Button fx:id="Dis_Es1" text="Dis_Es1" />
-                            <Button fx:id="E1" text="E1" />
-                            <Button fx:id="Fis_Ges1" text="Fis_Ges1" />
-                            <Button fx:id="F1" text="F1" />
-                            <Button fx:id="G1" text="G1" />
-                            <Button fx:id="Gis_As1" text="Gis_As1" />
-                            <Button fx:id="A1" text="A1" />
-                        </FlowPane>
+                        <TabPane fx:id="notePalette" tabClosingPolicy="UNAVAILABLE" styleClass="note-register-tabs"
+                                 accessibleText="Tonbereich für die Notenauswahl">
+                            <tabs>
+                                <Tab text="× Oktav" styleClass="octave-tab">
+                                    <FlowPane fx:id="octaveNotePalette" hgap="4.0" vgap="5.0" prefWrapLength="266.0"
+                                              styleClass="register-note-tiles" />
+                                </Tab>
+                                <Tab fx:id="normalNoteTab" text="Normal">
+                                    <FlowPane hgap="4.0" vgap="5.0" prefWrapLength="266.0" styleClass="register-note-tiles">
+                                        <Button fx:id="Cis_Des" text="Cis_Des" />
+                                        <Button fx:id="D" text="D" />
+                                        <Button fx:id="Dis_Es" text="Dis_Es" />
+                                        <Button fx:id="E" text="E" />
+                                        <Button fx:id="F" text="F" />
+                                        <Button fx:id="F_1" text="F_1" mnemonicParsing="false" />
+                                        <Button fx:id="Fis_Ges" text="Fis_Ges" />
+                                        <Button fx:id="G" text="G" />
+                                        <Button fx:id="Gis_As" text="Gis_As" />
+                                        <Button fx:id="A" text="A" />
+                                        <Button fx:id="Ais_B" text="Ais_B" />
+                                        <Button fx:id="H" text="H" />
+                                    </FlowPane>
+                                </Tab>
+                                <Tab text="Hoch">
+                                    <FlowPane hgap="4.0" vgap="5.0" prefWrapLength="266.0" styleClass="register-note-tiles">
+                                        <Button fx:id="C1" text="C1" />
+                                        <Button fx:id="Cis_Des1" text="Cis_Des1" />
+                                        <Button fx:id="D1" text="D1" />
+                                        <Button fx:id="Dis_Es1" text="Dis_Es1" />
+                                        <Button fx:id="E1" text="E1" />
+                                        <Button fx:id="F1" text="F hoch" />
+                                        <Button fx:id="Fis_Ges1" text="Fis_Ges1" />
+                                        <Button fx:id="G1" text="G1" />
+                                        <Button fx:id="Gis_As1" text="Gis_As1" />
+                                        <Button fx:id="A1" text="A1" />
+                                    </FlowPane>
+                                </Tab>
+                            </tabs>
+                        </TabPane>
                     </VBox>
 
                     <VBox spacing="6.0">

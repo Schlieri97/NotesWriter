@@ -145,7 +145,7 @@ class MicrophoneInputTest {
             if (i < 11) assertEquals(new FlutePitchMapping.Note(middle[i], NoteModifier.OKTAV), FlutePitchMapping.forMidi(62 + i));
         }
         assertEquals(new FlutePitchMapping.Note("Cis_Des", NoteModifier.NORMAL), FlutePitchMapping.forMidi(73));
-        String[] high = {"D1", "Dis_Es1", "E1", "F1", "Fis_Ges1", "G1", "Gis_As1", "A1"};
+        String[] high = {"D1", "Dis_Es1", "E1", Model.HIGH_F, "Fis_Ges1", "G1", "Gis_As1", "A1"};
         for (int i = 0; i < high.length; i++)
             assertEquals(new FlutePitchMapping.Note(high[i], NoteModifier.NORMAL), FlutePitchMapping.forMidi(86 + i));
         assertEquals(new FlutePitchMapping.Note("A", NoteModifier.NORMAL), FlutePitchMapping.forMidi(81));

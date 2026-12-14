@@ -4,10 +4,42 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class FlutePitchMapping {
+    enum Register {
+        OCTAVE("Oktavtöne", NoteModifier.OKTAV, List.of(
+                "D", "Dis_Es", "E", "F", "Fis_Ges", "G", "Gis_As", "A", "Ais_B", "H", "C1")),
+        NORMAL("Normale Töne", NoteModifier.NORMAL, List.of(
+                "Cis_Des", "D", "Dis_Es", "E", "F", "F_1", "Fis_Ges", "G", "Gis_As", "A", "Ais_B", "H")),
+        HIGH("Hohe Töne", NoteModifier.NORMAL, List.of(
+                "C1", "Cis_Des1", "D1", "Dis_Es1", "E1", Model.HIGH_F, "Fis_Ges1", "G1", "Gis_As1", "A1"));
+
+        private final String label;
+        private final List<Note> notes;
+
+        Register(String label, NoteModifier modifier, List<String> pitches) {
+            this.label = label;
+            this.notes = pitches.stream().map(pitch -> new Note(pitch, modifier)).toList();
+        }
+
+        String label() {
+            return label;
+        }
+
+        List<Note> notes() {
+            return notes;
+        }
+    }
+
     record Note(String base, NoteModifier modifier) {
+        String pitchLabel() {
+            return switch (base) {
+                case "F_1", Model.HIGH_F -> "F";
+                default -> base.replaceFirst("1$", "").replace('_', '/');
+            };
+        }
+
         Note oneOctaveLower() {
             boolean alternativeF = base.equals("F_1");
-            int index = BASE.indexOf(alternativeF ? "F" : base);
+            int index = BASE.indexOf(alternativeF ? "F" : Model.canonicalPitch(base));
             if (index < 0) return this;
 
             int midi = 73 + index - (modifier.isOctave() ? 12 : 0);
@@ -19,17 +51,24 @@ final class FlutePitchMapping {
         }
 
         @Override public String toString() {
-            return base.replace('_', '/') + (modifier.isOctave() ? " (Oktav)" : "");
+            return fingeringName(base) + (modifier.isOctave() ? " (Oktav)" : "");
         }
     }
     private static final List<String> BASE = List.of("Cis_Des", "D", "Dis_Es", "E", "F", "Fis_Ges", "G",
-            "Gis_As", "A", "Ais_B", "H", "C1", "Cis_Des1", "D1", "Dis_Es1", "E1", "F1",
+            "Gis_As", "A", "Ais_B", "H", "C1", "Cis_Des1", "D1", "Dis_Es1", "E1", Model.HIGH_F,
             "Fis_Ges1", "G1", "Gis_As1", "A1");
 
     static List<String> fingerings() {
         List<String> fingerings = new ArrayList<>(BASE);
         fingerings.add(fingerings.indexOf("F") + 1, "F_1");
         return List.copyOf(fingerings);
+    }
+
+    static String fingeringName(String base) {
+        String pitch = Model.canonicalPitch(base);
+        if (pitch.equals(Model.HIGH_F)) return "F hoch";
+        if (pitch.equals("F_1")) return "F (Tabelle)";
+        return pitch.replace('_', '/');
     }
 
     static Note forMidi(int midi) {

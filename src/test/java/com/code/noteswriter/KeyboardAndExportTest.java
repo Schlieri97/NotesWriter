@@ -15,8 +15,10 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TitledPane;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
@@ -31,6 +33,7 @@ import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.CubicCurveTo;
+import javafx.scene.shape.Ellipse;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.MoveTo;
 import javafx.scene.shape.Path;
@@ -93,6 +96,111 @@ class KeyboardAndExportTest {
             tap(KeyCode.D, false, true, true);
             assertEquals(List.of("D|NORMAL", "D|LANG", "D|KURZ", "D|OKTAV",
                     "D|OKTAV_LANG", "D|OKTAV_KURZ", "D|FESTE"), tokens(controller.Gridpane1));
+        });
+    }
+
+    @Test
+    void fingeringTableShowsAllRegistersAndInsertsOnlyAfterConfirmation() throws Exception {
+        onFx(() -> {
+            Stage stage = new Stage();
+            stage.setScene(root.getScene());
+            try {
+                stage.show();
+                controller.rightPageButton.fire();
+                tap(KeyCode.E);
+                Button table = (Button) root.lookup("#fingeringTableButton");
+                reviewDialog(table, "Grifftabelle für die Ces-Flöte", "Abbrechen", pane -> {
+                    assertEquals(33, pane.lookupAll(".fingering-tile").size());
+                    assertTrue(((ToggleButton) pane.lookup("#grip-normal-F")).isSelected());
+                    assertNotNull(pane.lookup("#grip-normal-F_1"));
+                    ((ToggleButton) pane.lookup("#grip-octave-C1")).fire();
+                    assertEquals(List.of("E|NORMAL"), tokens(controller.Gridpane2));
+                });
+                assertEquals(List.of("E|NORMAL"), tokens(controller.Gridpane2));
+
+                reviewDialog(table, "Grifftabelle für die Ces-Flöte", "Einfügen", pane ->
+                        ((ToggleButton) pane.lookup("#grip-high-" + Model.HIGH_F)).fire());
+                assertTrue(tokens(controller.Gridpane1).isEmpty());
+                String highF = Model.HIGH_F + "|NORMAL";
+                assertEquals(List.of("E|NORMAL", highF), tokens(controller.Gridpane2));
+                StackPane note = slot(controller.Gridpane2, highF);
+                assertTrue(note.getChildren().stream().anyMatch(node -> node instanceof Text t && t.getText().equals("f")));
+                ((Button) root.lookup("#undoButton")).fire();
+                assertEquals(List.of("E|NORMAL"), tokens(controller.Gridpane2));
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void legacyF1StillLoadsAsHighFisGes() throws Exception {
+        onFx(() -> {
+            var data = new java.io.StringReader("Seite1;F1|NORMAL\n");
+            call("loadDocument", new java.io.BufferedReader(data), false);
+            assertEquals(List.of("Fis_Ges1|NORMAL"), tokens(controller.Gridpane1));
+        });
+    }
+
+    @Test
+    void highFisGesTileAndScoreCloseOnlyHolesOneFourAndSeven() throws Exception {
+        onFx(() -> {
+            TabPane palette = (TabPane) root.lookup("#notePalette");
+            palette.getSelectionModel().selectLast();
+            root.applyCss();
+            root.layout();
+            Button tile = (Button) root.lookup("#Fis_Ges1");
+            var graphic = assertInstanceOf(javafx.scene.image.ImageView.class, tile.getGraphic());
+            var image = graphic.getImage();
+            var pixels = image.getPixelReader();
+            int[] centers = {16, 26, 36, 51, 61, 71, 81};
+            boolean[] closed = {true, false, false, true, false, false, true};
+
+            tile.fire();
+            String token = "Fis_Ges1|NORMAL";
+            StackPane firstHole = slot(controller.Gridpane1, token);
+            List<Ellipse> holes = new ArrayList<>();
+            holes.add(assertInstanceOf(Ellipse.class, firstHole.getChildren().getFirst()));
+            holes.addAll(controller.Gridpane1.getChildren().stream()
+                    .filter(Ellipse.class::isInstance).map(Ellipse.class::cast).toList());
+            assertEquals(closed.length, holes.size());
+            for (int i = 0; i < closed.length; i++) {
+                Color center = pixels.getColor((int) image.getWidth() / 2, centers[i]);
+                assertEquals(1, center.getOpacity(), .01);
+                assertEquals(closed[i], center.getBrightness() < .5, "Tastengrafik, Loch " + (i + 1));
+                assertEquals(closed[i] ? Color.BLACK : Color.WHITE, holes.get(i).getFill(), "Notenblatt, Loch " + (i + 1));
+            }
+        });
+    }
+
+    @Test
+    void everyFingeringCanBeInsertedFromTheEditorPalette() throws Exception {
+        onFx(() -> {
+            TabPane palette = (TabPane) root.lookup("#notePalette");
+            assertEquals(List.of("× Oktav", "Normal", "Hoch"),
+                    palette.getTabs().stream().map(tab -> tab.getText()).toList());
+            assertEquals("Normal", palette.getSelectionModel().getSelectedItem().getText());
+            controller.rightPageButton.fire();
+            List<FlutePitchMapping.Register> registers = List.of(FlutePitchMapping.Register.OCTAVE,
+                    FlutePitchMapping.Register.NORMAL, FlutePitchMapping.Register.HIGH);
+            List<String> expected = new ArrayList<>();
+            for (int i = 0; i < registers.size(); i++) {
+                palette.getSelectionModel().select(i);
+                Pane tiles = (Pane) palette.getSelectionModel().getSelectedItem().getContent();
+                var notes = registers.get(i).notes();
+                assertEquals(notes.size(), tiles.getChildren().size());
+                for (int j = 0; j < notes.size(); j++) {
+                    var note = notes.get(j);
+                    Button tile = (Button) tiles.getChildren().get(j);
+                    assertNotNull(tile.getOnDragDetected());
+                    tile.fire();
+                    expected.add(note.base() + "|" + note.modifier());
+                }
+            }
+            assertEquals(expected, tokens(controller.Gridpane2));
+            assertTrue(tokens(controller.Gridpane1).isEmpty());
+            ((Button) root.lookup("#undoButton")).fire();
+            assertEquals(expected.subList(0, expected.size() - 1), tokens(controller.Gridpane2));
         });
     }
 
@@ -289,48 +397,51 @@ class KeyboardAndExportTest {
     }
 
     @Test
-    void microphoneOverlayOffersRecordAndStopAtTheTopRightAndStaysOffThePrintout() throws Exception {
+    void microphoneOnlyShowsFloatingStopControlDuringRecording() throws Exception {
         onFx(() -> {
-            HBox overlay = (HBox) root.lookup("#microphoneOverlay");
             Button toggle = (Button) root.lookup("#microphoneOverlayButton");
-            Button sidebar = (Button) root.lookup("#microphoneButton");
-            assertTrue(overlay.isVisible());
-            assertFalse(overlay.isMouseTransparent());
+            Button start = (Button) root.lookup("#microphoneButton");
+            Pane microphoneTools = (Pane) root.lookup("#microphoneTools");
+            assertFalse(toggle.isVisible());
+            assertFalse(toggle.isManaged());
+            assertTrue(microphoneTools.isVisible());
+            assertTrue(microphoneTools.isManaged());
             assertNotNull(toggle.getOnAction());
-            assertInstanceOf(Circle.class, toggle.getGraphic());
-            assertEquals("Mikrofon starten", toggle.getAccessibleText());
-            assertEquals("Mikrofon starten", toggle.getText());
-            assertEquals(sidebar.getText(), toggle.getText());
-            assertFalse(toggle.getBorder().getStrokes().isEmpty());
-            assertTrue(overlay.getBoundsInParent().getMinX() > 1000);
-            assertTrue(overlay.getBoundsInParent().getMinY() < 15);
+            assertInstanceOf(Circle.class, start.getGraphic());
+            assertEquals("Mikrofon starten", start.getText());
 
             call("setMicrophoneControls", true);
-            assertTrue(overlay.isVisible());
+            assertTrue(toggle.isVisible());
+            assertTrue(toggle.isManaged());
+            assertFalse(microphoneTools.isVisible());
+            assertFalse(microphoneTools.isManaged());
             Rectangle stop = assertInstanceOf(Rectangle.class, toggle.getGraphic());
             assertEquals(stop.getWidth(), stop.getHeight());
             assertEquals("Mikrofon stoppen", toggle.getAccessibleText());
             assertEquals("Mikrofon stoppen", toggle.getText());
-            assertEquals(sidebar.getText(), toggle.getText());
             assertTrue(toggle.getPseudoClassStates().contains(PseudoClass.getPseudoClass("recording")));
-            assertTrue(sidebar.getPseudoClassStates().contains(PseudoClass.getPseudoClass("recording")));
+            root.applyCss();
             root.layout();
+            assertFalse(toggle.getBorder().getStrokes().isEmpty());
+            assertSame(controller.printArea, toggle.getParent());
+            assertEquals(controller.printArea.getWidth() - 14, toggle.getBoundsInParent().getMaxX(), 1);
+            assertEquals(10, toggle.getBoundsInParent().getMinY(), 1);
+            assertTrue(toggle.getWidth() < 250);
             var canvas = (StackPane) root.lookup("#pageCanvas");
-            var icon = canvas.sceneToLocal(stop.localToScene(stop.getWidth() / 2, stop.getHeight() / 2));
-            var print = (WritableImage) call("snapshotPageForPrint");
-            assertEquals(Color.WHITE, print.getPixelReader().getColor((int) icon.getX(), (int) icon.getY()));
-            assertTrue(overlay.isVisible());
+            assertNull(canvas.lookup("#microphoneOverlayButton"));
+            call("snapshotPageForPrint");
+            assertTrue(toggle.isVisible());
 
             var microphone = Controller.class.getDeclaredField("microphone");
             microphone.setAccessible(true);
             microphone.set(controller, new MicrophoneInput());
             toggle.fire();
             assertNull(microphone.get(controller));
-            assertTrue(overlay.isVisible());
-            assertInstanceOf(Circle.class, toggle.getGraphic());
-            assertEquals("Mikrofon starten", toggle.getAccessibleText());
-            assertEquals("Mikrofon starten", toggle.getText());
-            assertEquals(sidebar.getText(), toggle.getText());
+            assertFalse(toggle.isVisible());
+            assertFalse(toggle.isManaged());
+            assertTrue(microphoneTools.isVisible());
+            assertTrue(microphoneTools.isManaged());
+            assertFalse(start.isDisabled());
         });
     }
 
@@ -345,7 +456,7 @@ class KeyboardAndExportTest {
             assertEquals(List.of("Cis_Des|NORMAL", "D|NORMAL", "Dis_Es|NORMAL", "E|NORMAL",
                     "F|NORMAL", "F_1|NORMAL", "Fis_Ges|NORMAL", "G|NORMAL", "Gis_As|NORMAL",
                     "A|NORMAL", "Ais_B|NORMAL", "H|NORMAL", "C1|NORMAL", "Cis_Des1|NORMAL",
-                    "D1|NORMAL", "Dis_Es1|NORMAL", "E1|NORMAL", "F1|NORMAL", "Fis_Ges1|NORMAL",
+                    "D1|NORMAL", "Dis_Es1|NORMAL", "E1|NORMAL", Model.HIGH_F + "|NORMAL", "Fis_Ges1|NORMAL",
                     "G1|NORMAL", "Gis_As1|NORMAL", "A1|NORMAL"), tokens(controller.Gridpane1));
         });
     }
@@ -1665,10 +1776,10 @@ class KeyboardAndExportTest {
                 root.layout();
                 var bounds = slot(grid, "E|NORMAL").localToScene(
                         slot(grid, "E|NORMAL").getBoundsInLocal());
-                assertTrue((Boolean) call("insertDroppedNote", grid, "G",
+                assertTrue((Boolean) call("insertDroppedNote", grid, "G|OKTAV",
                         bounds.getMinX() + 1, bounds.getMinY() + bounds.getHeight() / 2));
-                assertEquals(List.of("D|NORMAL", "G|NORMAL", "E|NORMAL", "F|NORMAL"), tokens(grid));
-                assertPosition(slot(grid, "G|NORMAL"), 1, 1);
+                assertEquals(List.of("D|NORMAL", "G|OKTAV", "E|NORMAL", "F|NORMAL"), tokens(grid));
+                assertPosition(slot(grid, "G|OKTAV"), 1, 1);
                 tap(KeyCode.Z, false, true, false);
                 assertEquals(List.of("D|NORMAL", "E|NORMAL", "F|NORMAL"), tokens(grid));
             }
@@ -1686,7 +1797,7 @@ class KeyboardAndExportTest {
             root.layout();
             var bounds = slot(controller.Gridpane1, "E|NORMAL").localToScene(
                     slot(controller.Gridpane1, "E|NORMAL").getBoundsInLocal());
-            assertTrue((Boolean) call("insertDroppedNote", controller.Gridpane1, "F",
+            assertTrue((Boolean) call("insertDroppedNote", controller.Gridpane1, "F|NORMAL",
                     bounds.getMinX() + 1, bounds.getMinY() + bounds.getHeight() / 2));
             assertEquals(List.of("D|NORMAL", "F|NORMAL", "E|NORMAL"), tokens(controller.Gridpane1));
             Pane annotations = (Pane) root.lookup("#annotationOverlay");
@@ -2421,16 +2532,21 @@ class KeyboardAndExportTest {
     @Test
     void allNoteButtonsDisplayLoadedPictures() throws Exception {
         onFx(() -> {
-            for (String id : List.of("Cis_Des", "D", "Dis_Es", "E", "F", "F_1", "Fis_Ges", "G",
-                    "Gis_As", "A", "Ais_B", "H", "C1", "Cis_Des1", "D1", "Dis_Es1", "E1",
-                    "Fis_Ges1", "F1", "G1", "Gis_As1", "A1")) {
-                Button button = (Button) root.lookup("#" + id);
-                var graphic = assertInstanceOf(javafx.scene.image.ImageView.class, button.getGraphic(), id);
-                assertTrue(graphic.getBoundsInLocal().getHeight() >= 80, id);
-                assertTrue(button.getHeight() >= graphic.getBoundsInLocal().getHeight() + 18, id);
-                var picture = graphic.getImage();
-                assertFalse(picture.isError(), id);
-                assertTrue(picture.getWidth() > 0 && picture.getHeight() > 0, id);
+            TabPane palette = (TabPane) root.lookup("#notePalette");
+            for (var tab : palette.getTabs()) {
+                palette.getSelectionModel().select(tab);
+                root.applyCss();
+                root.layout();
+                for (Node node : ((Pane) tab.getContent()).getChildren()) {
+                    Button button = assertInstanceOf(Button.class, node);
+                    String id = button.getId();
+                    var graphic = assertInstanceOf(javafx.scene.image.ImageView.class, button.getGraphic(), id);
+                    assertTrue(graphic.getBoundsInLocal().getHeight() >= 80, id);
+                    assertTrue(button.getHeight() >= graphic.getBoundsInLocal().getHeight() + 18, id);
+                    var picture = graphic.getImage();
+                    assertFalse(picture.isError(), id);
+                    assertTrue(picture.getWidth() > 0 && picture.getHeight() > 0, id);
+                }
             }
         });
     }
@@ -2440,11 +2556,15 @@ class KeyboardAndExportTest {
     }
 
     private static void reviewThirdFlute(Button copy, String choice, Consumer<DialogPane> edit) throws Exception {
+        reviewDialog(copy, "Noten prüfen und Einfügestelle wählen", choice, edit);
+    }
+
+    private static void reviewDialog(Button trigger, String title, String choice, Consumer<DialogPane> edit) throws Exception {
         FutureTask<Boolean> respond = new FutureTask<>(() -> {
             DialogPane pane = Window.getWindows().stream().filter(Window::isShowing)
                     .map(window -> window.getScene().getRoot())
                     .filter(DialogPane.class::isInstance).map(DialogPane.class::cast)
-                    .filter(dialog -> "Noten prüfen und Einfügestelle wählen".equals(dialog.getHeaderText()))
+                    .filter(dialog -> title.equals(dialog.getHeaderText()))
                     .findFirst().orElseThrow();
             Window window = pane.getScene().getWindow();
             try {
@@ -2458,7 +2578,7 @@ class KeyboardAndExportTest {
             return true;
         });
         Platform.runLater(respond);
-        copy.fire();
+        trigger.fire();
         assertTrue(respond.isDone() && respond.get());
     }
 

@@ -30,7 +30,7 @@ enum FluteInstrument {
             if (frequency >= 727 && frequency < 762) return 67;   // G_Oktav, ~736 Hz
             if (frequency >= 1315 && frequency < 1375) return 77; // F, ~1350 Hz
             if (frequency >= 1375 && frequency < 1450) return 78; // Fis/Ges, ~1400 Hz
-            if (frequency >= 2800 && frequency < 2930) return 89; // F1, ~2888 Hz
+            if (frequency >= 2800 && frequency < 2930) return 89; // F hoch, ~2888 Hz
             if (frequency >= 2930 && frequency < 3050) return 91; // G1, ~2972 Hz
         }
         return corrected;

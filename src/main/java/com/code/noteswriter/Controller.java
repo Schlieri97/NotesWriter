@@ -19,6 +19,7 @@ import javafx.print.Printer;
 import javafx.scene.Node;
 import javafx.scene.Group;
 import javafx.scene.Parent;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.Cursor;
 import javafx.scene.control.*;
 import javafx.scene.effect.DropShadow;
@@ -55,14 +56,13 @@ public class Controller {
     @FXML private Slider microphoneThreshold;
     @FXML private Spinner<Integer> concertPitch;
     @FXML private Spinner<Integer> microphoneOctave;
+    @FXML private VBox microphoneTools;
     @FXML private Button microphoneButton;
     @FXML private Label microphoneStatus;
-    @FXML private HBox microphoneOverlay;
     @FXML private Button microphoneOverlayButton;
-    @FXML private Label microphoneOverlayError;
     private MicrophoneInput microphone;
     private String lastMicrophoneDetection;
-    private boolean reviewingThirdFlute;
+    private boolean reviewingNotation;
 
     private void setupMicrophone() {
         if (microphoneDevice == null) return;
@@ -76,9 +76,12 @@ public class Controller {
         microphoneInstrument.valueProperty().addListener((observable, previous, instrument) -> {
             microphoneOctave.getValueFactory().setValue(instrument == FluteInstrument.CES_FLUTE ? -1 : 0);
         });
-        microphoneOverlayButton.textProperty().bind(microphoneButton.textProperty());
-        microphoneOverlayButton.accessibleTextProperty().bind(microphoneOverlayButton.textProperty());
-        microphoneOverlayError.managedProperty().bind(microphoneOverlayError.visibleProperty());
+        microphoneTools.managedProperty().bind(microphoneTools.visibleProperty());
+        microphoneOverlayButton.managedProperty().bind(microphoneOverlayButton.visibleProperty());
+        Color red = Color.web("#C62828");
+        microphoneButton.setGraphic(new Circle(7, red));
+        microphoneOverlayButton.setGraphic(new Rectangle(15, 15, red));
+        microphoneOverlayButton.pseudoClassStateChanged(RECORDING, true);
         setMicrophoneControls(false);
     }
 
@@ -91,7 +94,6 @@ public class Controller {
         lastMicrophoneDetection = null;
         microphone = input;
         setMicrophoneControls(true);
-        microphoneStatus.setText("Mikrofon wird geöffnet …");
         input.start(microphoneDevice.getValue(), microphoneInstrument.getValue(),
                 concertPitch.getValue(), microphoneOctave.getValue(), Math.pow(10, microphoneThreshold.getValue() / 20),
                 reading -> javafx.application.Platform.runLater(() -> {
@@ -101,13 +103,11 @@ public class Controller {
                     if (microphone != input) return;
                     stopMicrophone();
                     microphoneStatus.setText(message);
-                    microphoneOverlayError.setVisible(true);
-                    microphoneOverlayButton.getTooltip().setText(message);
                 }));
     }
 
     void acceptMicrophoneReading(MicrophoneInput.Reading reading) {
-        if (reviewingThirdFlute) return;
+        if (reviewingNotation) return;
         if (reading.midi() < 0) {
             microphoneStatus.setText(lastMicrophoneDetection == null
                     ? "Bereit – bitte einen einzelnen Ton spielen."
@@ -146,20 +146,9 @@ public class Controller {
     }
 
     private void setMicrophoneControls(boolean running) {
-        String action = running ? "Mikrofon stoppen" : "Mikrofon starten";
-        microphoneButton.setText(action);
-        microphoneDevice.setDisable(running);
-        microphoneInstrument.setDisable(running);
-        microphoneThreshold.setDisable(running);
-        concertPitch.setDisable(running);
-        microphoneOctave.setDisable(running);
-        Color red = Color.web("#C62828");
-        microphoneButton.setGraphic(running ? new Rectangle(13, 13, red) : new Circle(7, red));
-        microphoneOverlayButton.setGraphic(running ? new Rectangle(15, 15, red) : new Circle(8, red));
-        microphoneButton.pseudoClassStateChanged(RECORDING, running);
-        microphoneOverlayButton.pseudoClassStateChanged(RECORDING, running);
-        microphoneOverlayButton.setTooltip(new Tooltip(action));
-        microphoneOverlayError.setVisible(false);
+        microphoneTools.setVisible(!running);
+        microphoneTools.setDisable(running);
+        microphoneOverlayButton.setVisible(running);
     }
     @FXML
     public StackPane printArea;
@@ -236,7 +225,7 @@ public class Controller {
             Map.entry(KeyCode.V, "F_1"), Map.entry(KeyCode.W, "F_1"),
             Map.entry(KeyCode.DIGIT1, "C1"), Map.entry(KeyCode.DIGIT2, "Cis_Des1"),
             Map.entry(KeyCode.DIGIT3, "D1"), Map.entry(KeyCode.DIGIT4, "Dis_Es1"),
-            Map.entry(KeyCode.DIGIT5, "E1"), Map.entry(KeyCode.DIGIT6, "F1"),
+            Map.entry(KeyCode.DIGIT5, "E1"), Map.entry(KeyCode.DIGIT6, Model.HIGH_F),
             Map.entry(KeyCode.DIGIT7, "Fis_Ges1"), Map.entry(KeyCode.DIGIT8, "G1"),
             Map.entry(KeyCode.DIGIT9, "Gis_As1"), Map.entry(KeyCode.DIGIT0, "A1"));
     private final Set<KeyCode> pressedKeys = EnumSet.noneOf(KeyCode.class);
@@ -324,6 +313,10 @@ public class Controller {
             Speichern, Laden, printGridPaneButton, leftPageButton, rightPageButton, pauseStrokeButton,
             addFreeTextButton, helpButton, emptyBlockButton;
     @FXML private GridPane repeatPalette;
+    @FXML private Button fingeringTableButton;
+    @FXML private TabPane notePalette;
+    @FXML private Tab normalNoteTab;
+    @FXML private FlowPane octaveNotePalette;
     @FXML
     private Label keyboardStatus;
 
@@ -359,6 +352,9 @@ public class Controller {
     private boolean emptyBlockResizeRight;
     public void setModel(Model model) {
         this.model = model;
+        setFingeringIcon(F1, new FlutePitchMapping.Note(Model.HIGH_F, NoteModifier.NORMAL));
+        setFingeringIcon(Fis_Ges1, new FlutePitchMapping.Note("Fis_Ges1", NoteModifier.NORMAL));
+        setupOctaveNoteButtons();
         selectPage(Gridpane1);
         savedDocumentSnapshot = captureDocumentSnapshot();
     }
@@ -527,7 +523,7 @@ public class Controller {
             "Dis_Es1",
             "E1",
             "Fis_Ges1",
-            "F1",
+            Model.HIGH_F,
             "G1",
             "Gis_As1",
             "A1"
@@ -536,6 +532,7 @@ public class Controller {
     @FXML
     public void initialize() {
         versionLabel.setText("Version " + AppInfo.VERSION);
+        notePalette.getSelectionModel().select(normalNoteTab);
         setupMicrophone();
         setupResponsivePage();
         setupAllNoteButtons();
@@ -563,6 +560,7 @@ public class Controller {
         Speichern.setTooltip(new Tooltip("Die aktuelle Notenschrift als Datei speichern"));
         Laden.setTooltip(new Tooltip("Eine gespeicherte Notenschrift öffnen"));
         scanImportButton.setTooltip(new Tooltip("Griffnoten, Wiederholungen und Text aus einem Scan übernehmen"));
+        fingeringTableButton.setTooltip(new Tooltip("Griffe für die Ces-Flöte ansehen und eine Note einfügen"));
         printGridPaneButton.setTooltip(new Tooltip("Drucken oder als PDF ausgeben – mit oder ohne Cis/Des-Auffüllung"));
         freeTextInput.setTooltip(new Tooltip("Text eingeben, der auf der Seite erscheinen soll"));
 
@@ -571,7 +569,7 @@ public class Controller {
                 A, Ais_B, H, C1, Cis_Des1, D1, Dis_Es1, E1,
                 Fis_Ges1, F1, G1, Gis_As1, A1)) {
             String keys = NOTE_KEYS.entrySet().stream()
-                    .filter(entry -> entry.getValue().equals(noteButton.getText()))
+                    .filter(entry -> entry.getValue().equals(noteForButton(noteButton)))
                     .map(entry -> entry.getKey().getName()).sorted()
                     .collect(java.util.stream.Collectors.joining(" / "));
             String longShortcut = noteButton == C1 ? "Strg+1" : noteButton == F_1 ? "Strg+W" : "Strg";
@@ -616,7 +614,7 @@ public class Controller {
                 • S = Cis/Des, R = Dis/Es, T = Fis/Ges, Z = Gis/As, V oder W = alternativer F-Griff (F_1).
                 • Hohe Töne auf der Zahlenreihe:
                   1 = C1, 2 = Cis/Des1, 3 = D1, 4 = Dis/Es1, 5 = E1,
-                  6 = F1, 7 = Fis/Ges1, 8 = G1, 9 = Gis/As1, 0 = A1.
+                  6 = F hoch, 7 = Fis/Ges1, 8 = G1, 9 = Gis/As1, 0 = A1.
                 • Strg + Tontaste = lang; Alt + Tontaste = kurz; Umschalt + Tontaste = Oktav.
                 • Für langes C1 gilt Strg+1, für langes F_1 gilt Strg+W. Strg+C und Strg+V kopieren und fügen ein.
                 • Strg + Umschalt + Tontaste = Oktav lang; Alt + Umschalt + Tontaste = Oktav kurz.
@@ -665,8 +663,8 @@ public class Controller {
                 • Einen Bogen anklicken und mit Backspace oder Entf löschen. Im Rechtsklick-Menü geht das mit „Bogen löschen“.
 
                 Notenmikrofon
-                • Oben rechts auf dem Blatt startet der rote Kreis das Mikrofon. Zum Stoppen auf das Quadrat klicken.
                 • In der Seitenleiste steht „Mikrofon starten“ über den Mikrofoneinstellungen.
+                  Während der Aufnahme erscheint oben rechts „Mikrofon stoppen“ mit einem roten Quadrat.
 
                 Wiederholungszeichen und Pausenstrich
                 • Unter den Notengriffen das gewünschte Wiederholungszeichen oder den Strich direkt anklicken.
@@ -1317,15 +1315,6 @@ public class Controller {
     }
 
     private void setupDragAndDrop() {
-        List<Button> noteButtons = List.of(
-                Cis_Des, D, Dis_Es, E, F, F_1, Fis_Ges, G, Gis_As,
-                A, Ais_B, H, C1, Cis_Des1, D1, Dis_Es1, E1,
-                Fis_Ges1, F1, G1, Gis_As1, A1
-        );
-
-        for (Button button : noteButtons) {
-            installDragSource(button, "NOTE|" + button.getText() + "|NORMAL");
-        }
         installDragSource(pauseStrokeButton, "SPECIAL|PAUSE");
 
         pageCanvas.setOnDragOver(event -> {
@@ -1388,7 +1377,6 @@ public class Controller {
         });
 
         pageCanvas.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
-            if (isDescendantOf(event.getTarget(), microphoneOverlay)) return;
             if (event.getButton() == MouseButton.PRIMARY && !isTextInputTarget(event.getTarget())) {
                 // Nach einer Beschriftung reicht ein Klick auf die Seite zum Weiterschreiben.
                 pageCanvas.requestFocus();
@@ -1457,7 +1445,8 @@ public class Controller {
         }
         if (event.getButton() == MouseButton.PRIMARY
                 && !isElementSelectionTarget(event.getTarget())
-                && !isDescendantOf(event.getTarget(), microphoneOverlay)
+                && !isDescendantOf(event.getTarget(), microphoneOverlayButton)
+                && !isDescendantOf(event.getTarget(), notePalette)
                 && !isNoteInputButtonTarget(event.getTarget())) {
             clearAllSelection();
         }
@@ -1902,7 +1891,7 @@ public class Controller {
             }
         }
         if (payload[0].equals("NOTE") && payload.length >= 2) {
-            return insertDroppedNote(activeGridPane, payload[1],
+            return insertDroppedNote(activeGridPane, event.getDragboard().getString().substring("NOTE|".length()),
                     event.getSceneX(), event.getSceneY());
         }
         if (payload[0].equals("SPECIAL") && payload.length >= 2) {
@@ -2206,8 +2195,8 @@ public class Controller {
         }
     }
 
-    private boolean insertDroppedNote(GridPane grid, String baseNote, double sceneX, double sceneY) {
-        return insertDroppedToken(grid, baseNote + "|NORMAL", sceneX, sceneY);
+    private boolean insertDroppedNote(GridPane grid, String token, double sceneX, double sceneY) {
+        return isNoteToken(token) && insertDroppedToken(grid, token, sceneX, sceneY);
     }
 
     private boolean insertDroppedToken(GridPane grid, String token, double sceneX, double sceneY) {
@@ -3340,28 +3329,42 @@ public class Controller {
         );
 
         for (Button btn : noteButtons) {
-            setupNoteButton(btn);
+            setupNoteButton(btn, new FlutePitchMapping.Note(noteForButton(btn), NoteModifier.NORMAL));
         }
     }
-    private void setupNoteButton(Button button) {
+
+    private void setupOctaveNoteButtons() {
+        noteInputButtons.removeAll(octaveNotePalette.getChildren());
+        octaveNotePalette.getChildren().clear();
+        for (var note : FlutePitchMapping.Register.OCTAVE.notes()) {
+            Button button = new Button(note.pitchLabel());
+            button.setId("octave-" + note.base());
+            button.setAccessibleText(note.pitchLabel() + ", Oktavton");
+            button.setTooltip(new Tooltip(note.pitchLabel() + " · Oktavton\nKlicken oder ziehen · Rechtsklick für Varianten"));
+            setFingeringIcon(button, note);
+            setupNoteButton(button, note);
+            octaveNotePalette.getChildren().add(button);
+        }
+    }
+
+    private String noteForButton(Button button) {
+        return button == F1 ? Model.HIGH_F : button.getText();
+    }
+
+    private void setupNoteButton(Button button, FlutePitchMapping.Note note) {
         button.getStyleClass().addAll("editor-button", "note-tile");
         noteInputButtons.add(button);
+        installDragSource(button, "NOTE|" + note.base() + "|" + note.modifier());
+        button.setOnAction(event -> addOrReplaceNote(note.base(), note.modifier()));
         button.setOnMouseClicked(event -> {
-
-            String noteName = button.getText();
-
-            if (event.getButton() == MouseButton.PRIMARY) {
-                addOrReplaceNote(noteName, NoteModifier.NORMAL);
-            }
-
-            else if (event.getButton() == MouseButton.SECONDARY) {
-                showNoteContextMenu(button, noteName,
+            if (event.getButton() == MouseButton.SECONDARY) {
+                showNoteContextMenu(button, note,
                         event.getScreenX(), event.getScreenY());
             }
         });
     }
 
-    private void showNoteContextMenu(Button source, String baseNote, double x, double y) {
+    private void showNoteContextMenu(Button source, FlutePitchMapping.Note note, double x, double y) {
         if (activeContextMenu != null) {
             activeContextMenu.hide();
         }
@@ -3370,15 +3373,17 @@ public class Controller {
         registerContextMenuEscape(menu);
         activeContextMenu = menu;
 
-        boolean allowOktav = !NO_OKTAV_NOTES.contains(baseNote);
+        String baseNote = note.base();
+        boolean octave = note.modifier().isOctave();
+        boolean allowOktav = !octave && !NO_OKTAV_NOTES.contains(baseNote);
 
         MenuItem lang = new MenuItem("Lang (-)");
         MenuItem kurz = new MenuItem("Kurz (•)");
         MenuItem feste = new MenuItem("Feste (f)");
 
-        lang.setOnAction(e -> addOrReplaceNote(baseNote, NoteModifier.LANG));
-        kurz.setOnAction(e -> addOrReplaceNote(baseNote, NoteModifier.KURZ));
-        feste.setOnAction(e -> addOrReplaceNote(baseNote, NoteModifier.FESTE));
+        lang.setOnAction(e -> addOrReplaceNote(baseNote, octave ? NoteModifier.OKTAV_LANG : NoteModifier.LANG));
+        kurz.setOnAction(e -> addOrReplaceNote(baseNote, octave ? NoteModifier.OKTAV_KURZ : NoteModifier.KURZ));
+        feste.setOnAction(e -> addOrReplaceNote(baseNote, octave ? NoteModifier.OKTAV_FESTE : NoteModifier.FESTE));
         menu.getItems().addAll(lang, kurz, feste);
         if (allowOktav) {
             MenuItem oktav = new MenuItem("Oktav (x)");
@@ -3777,7 +3782,7 @@ public class Controller {
     private boolean isNoteToken(String token) {
         if (token == null) return false;
         String base = token.split("\\|", 2)[0];
-        return NOTE_KEYS.containsValue(base) || Model.isCustomGrip(base);
+        return NOTE_KEYS.containsValue(Model.canonicalPitch(base)) || Model.isCustomGrip(base);
     }
 
     private boolean isEmptyBlockToken(String token) {
@@ -4098,7 +4103,7 @@ public class Controller {
     }
 
     private void addNote(String baseNote, NoteModifier modifier, Wiederholungsart repeat) {
-
+        baseNote = Model.canonicalPitch(baseNote);
         String finalNoteName = baseNote;
         // Oktav-Modifier sollten die Oktav-Griffbildung verwenden
         if (modifier.isOctave()) {
@@ -4120,6 +4125,19 @@ public class Controller {
     }
 
     @FXML
+    private void handleFingeringTableAction() {
+        reviewingNotation = true;
+        try {
+            FingeringTableDialog.choose(fingeringTableButton.getScene().getWindow(), model).ifPresent(note -> {
+                clearAllSelection();
+                addNote(note.base(), note.modifier());
+            });
+        } finally {
+            reviewingNotation = false;
+        }
+    }
+
+    @FXML
     private void handleCopyThirdFlute() {
         List<SerializedGridToken> source = collectGridTokens(Gridpane1);
         if (source.stream().noneMatch(entry -> isNoteToken(entry.token()))) {
@@ -4130,7 +4148,7 @@ public class Controller {
         List<SerializedGridToken> target = collectGridTokens(Gridpane2);
         List<String> converted = source.stream().map(entry -> lowerNoteToken(entry.token())).toList();
         int end = gridIndex(columnOffset2, rowOffset2);
-        reviewingThirdFlute = true;
+        reviewingNotation = true;
         try {
             WritableImage score = snapshotPageForPrint();
             Rectangle2D rightPage = new Rectangle2D(PAGE_WIDTH / 2, 0, PAGE_WIDTH / 2, PAGE_HEIGHT);
@@ -4139,7 +4157,7 @@ public class Controller {
                             fluteInsertionPoints(target, end), point -> planFluteInsertion(source, target, point) != null)
                     .ifPresent(result -> insertThirdFlute(source, target, result));
         } finally {
-            reviewingThirdFlute = false;
+            reviewingNotation = false;
         }
     }
 
@@ -4151,6 +4169,11 @@ public class Controller {
             Text octave = new Text(0, 40, "x");
             octave.setFont(Font.font("Arial", FontWeight.BOLD, 12));
             fingering.getChildren().add(octave);
+        }
+        if (parts[0].equals(Model.HIGH_F)) {
+            Text marker = new Text(NOTE_SLOT_WIDTH / 2.0 - 2, -3, "f");
+            marker.setFont(Font.font("Arial", FontWeight.BOLD, 13));
+            fingering.getChildren().add(marker);
         }
         fingering.setScaleX(0.65);
         fingering.setScaleY(0.65);
@@ -4487,6 +4510,10 @@ public class Controller {
                     case FESTE -> addText(noteContainer, "f", -14);
                     default -> { }
                 }
+                if (noteToken.startsWith(Model.HIGH_F + "|") && modifier != NoteModifier.FESTE) {
+                    int offset = modifier == NoteModifier.LANG || modifier == NoteModifier.KURZ ? -23 : -14;
+                    addText(noteContainer, "f", offset);
+                }
 
                 activeGridPane.add(noteContainer, columnOffset, rowOffset);
             } else if (i == 5) {
@@ -4680,13 +4707,9 @@ public class Controller {
     private WritableImage snapshotPageForPrint() {
         boolean guidesWereVisible = emptyBlockOverlay.isVisible();
         boolean indicatorWasVisible = activePageIndicator != null && activePageIndicator.isVisible();
-        boolean microphoneOverlayWasVisible = microphoneOverlay != null && microphoneOverlay.isVisible();
         emptyBlockOverlay.setVisible(false);
         if (activePageIndicator != null) {
             activePageIndicator.setVisible(false);
-        }
-        if (microphoneOverlay != null) {
-            microphoneOverlay.setVisible(false);
         }
         try {
             pageCanvas.applyCss();
@@ -4696,9 +4719,6 @@ public class Controller {
             emptyBlockOverlay.setVisible(guidesWereVisible);
             if (activePageIndicator != null) {
                 activePageIndicator.setVisible(indicatorWasVisible);
-            }
-            if (microphoneOverlay != null) {
-                microphoneOverlay.setVisible(microphoneOverlayWasVisible);
             }
         }
     }
@@ -5418,8 +5438,6 @@ public class Controller {
                 Map.entry(D1, "D1.png"),
                 Map.entry(Dis_Es1, "Dis_Es1.png"),
                 Map.entry(E1, "E1.png"),
-                Map.entry(Fis_Ges1, "Fis_Ges1.png"),
-                Map.entry(F1, "F1.png"),
                 Map.entry(G1, "G1.png"),
                 Map.entry(Gis_As1, "Gis_As1.png"),
                 Map.entry(A1, "A1.png")
@@ -5464,5 +5482,17 @@ public class Controller {
                 ex.printStackTrace();
             }
         }
+    }
+
+    private void setFingeringIcon(Button button, FlutePitchMapping.Note note) {
+        SnapshotParameters background = new SnapshotParameters();
+        background.setFill(Color.TRANSPARENT);
+        Pane drawing = FingeringTableDialog.diagram(model, note);
+        ImageView icon = new ImageView(drawing.snapshot(background, null));
+        icon.setPreserveRatio(true);
+        icon.setFitHeight(82);
+        button.setGraphic(icon);
+        button.setContentDisplay(ContentDisplay.TOP);
+        button.setGraphicTextGap(2);
     }
 }

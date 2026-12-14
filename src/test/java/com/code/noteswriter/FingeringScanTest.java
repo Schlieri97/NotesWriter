@@ -14,6 +14,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FingeringScanTest {
     @Test
+    void theFAboveTheGripDistinguishesHighFFromNormalGisAs() {
+        Model model = new Model();
+        boolean[] holes = {true, true, false, true, false, false, false};
+
+        assertEquals(Model.HIGH_F + "|NORMAL", model.scannedNote(holes, false, NoteModifier.FESTE));
+        assertEquals("Gis_As|NORMAL", model.scannedNote(holes, false, NoteModifier.NORMAL));
+        assertEquals("Gis_As|OKTAV", model.scannedNote(holes, true, NoteModifier.NORMAL));
+    }
+
+    @Test
     void recognizesNotesAndRepeatBarWhileLeavingUnmarkedTemplateRowsEmpty() throws IOException {
         BufferedImage image = new BufferedImage(FingeringScan.WIDTH, FingeringScan.HEIGHT, BufferedImage.TYPE_INT_RGB);
         var graphics = image.createGraphics();

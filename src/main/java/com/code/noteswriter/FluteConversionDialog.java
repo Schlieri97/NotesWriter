@@ -123,7 +123,7 @@ final class FluteConversionDialog {
         ComboBox<String> pitch = new ComboBox<>();
         pitch.setId("flutePreviewPitch" + index);
         pitch.setAccessibleText("Ton");
-        pitch.setConverter(labels(base -> Model.isCustomGrip(base) ? "Eigener Griff" : base.replace('_', '/')));
+        pitch.setConverter(labels(base -> Model.isCustomGrip(base) ? "Eigener Griff" : FlutePitchMapping.fingeringName(base)));
         pitch.getItems().setAll(pitches);
         if (Model.isCustomGrip(parts[0])) pitch.getItems().addFirst(parts[0]);
         pitch.setValue(parts[0]);

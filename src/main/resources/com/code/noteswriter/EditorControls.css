@@ -87,6 +87,44 @@
     -fx-padding: 3;
 }
 
+.note-register-tabs {
+    -fx-tab-min-height: 34;
+    -fx-tab-min-width: 62;
+}
+
+.note-register-tabs > .tab-header-area {
+    -fx-padding: 0;
+}
+
+.note-register-tabs .tab-header-background {
+    -fx-background-color: #E8EEF6;
+    -fx-background-radius: 8;
+}
+
+.note-register-tabs .tab {
+    -fx-background-color: transparent;
+    -fx-background-radius: 7;
+    -fx-background-insets: 2;
+}
+
+.note-register-tabs .tab:selected {
+    -fx-background-color: #D4E5FB;
+}
+
+.note-register-tabs .tab .tab-label {
+    -fx-text-fill: #21364B;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.note-register-tabs .octave-tab .tab-label {
+    -fx-text-fill: #185AA6;
+}
+
+.register-note-tiles {
+    -fx-padding: 7 0 0;
+}
+
 .symbol-tile {
     -fx-pref-height: 84;
     -fx-font-size: 13px;
@@ -165,4 +203,63 @@
 .editor-button.record-control:recording:hover, .editor-button.record-control:recording:focused {
     -fx-border-color: #AB2525;
     -fx-background-color: #FCE3E3;
+}
+
+.fingering-dialog {
+    -fx-background-color: #F7F9FC;
+}
+
+.fingering-dialog .header-panel {
+    -fx-background-color: #E8F0FA;
+}
+
+.fingering-dialog .header-panel .label {
+    -fx-font-size: 19px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #192A3D;
+}
+
+.fingering-scroll, .fingering-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.fingering-register, .fingering-preview {
+    -fx-padding: 7 9;
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 9;
+    -fx-border-color: #DBE4EE;
+    -fx-border-radius: 9;
+}
+
+.fingering-register.octave-register {
+    -fx-background-color: #ECF4FF;
+    -fx-border-color: #BDD5EF;
+}
+
+.fingering-tile {
+    -fx-min-width: 65;
+    -fx-pref-width: 65;
+    -fx-max-width: 65;
+    -fx-padding: 2 3;
+}
+
+.fingering-tile:selected {
+    -fx-background-color: #DBEAFC;
+    -fx-border-color: #185AA6;
+}
+
+.fingering-tile:focused {
+    -fx-border-width: 2;
+    -fx-padding: 1 2;
+}
+
+.fingering-pitch {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #192A3D;
+}
+
+.fingering-variant {
+    -fx-font-size: 11px;
+    -fx-text-fill: #465C72;
 }
